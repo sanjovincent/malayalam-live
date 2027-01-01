@@ -1,5 +1,5 @@
 const SUPABASE_URL = "https://dnvvwkwezhnppdyxigrx.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_Xx5lMW6KuXU2Xgd38VrrMA_7xn2ySRW"; // Replace with your public anon/publishable key
+const SUPABASE_ANON_KEY = "sb_publishable_Xx5lMW6KuXU2Xgd38VrrMA_7xn2ySRW";
 
 const CACHE_KEY = "ml_live_articles_v1";
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
@@ -14,8 +14,15 @@ const FALLBACK_IMAGES = {
   default: "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=900&q=75",
 };
 
+function isCleanImageUrl(url) {
+  if (!url || typeof url !== "string") return false;
+  const lower = url.toLowerCase();
+  const bad = ["logo", "icon", "avatar", "placeholder", "pixel", "1x1", "spacer", "googleusercontent.com/news"];
+  return lower.startsWith("http") && !bad.some((p) => lower.includes(p));
+}
+
 function getImage(article) {
-  if (article.image_url) return article.image_url;
+  if (isCleanImageUrl(article.image_url)) return article.image_url;
   const src = (article.source_name || "").toLowerCase();
   if (src.includes("rnz") || src.includes("new zealand")) return FALLBACK_IMAGES.nz;
   if (src.includes("abc") || src.includes("australia")) return FALLBACK_IMAGES.au;
@@ -52,6 +59,7 @@ function escapeHtml(str = "") {
 
 function formatDateHeader() {
   const el = document.getElementById("liveDate");
+  if (!el) return;
   el.textContent = new Intl.DateTimeFormat("en-NZ", {
     weekday: "long",
     day: "numeric",
@@ -59,6 +67,13 @@ function formatDateHeader() {
     year: "numeric",
     timeZone: "Pacific/Auckland",
   }).format(new Date());
+}
+
+function checkSharedArticleFromUrl() {
+  const sharedId = new URLSearchParams(window.location.search).get("article");
+  if (!sharedId) return;
+  const match = allArticles.find((a) => String(a.id) === String(sharedId) || String(a.slug) === String(sharedId));
+  if (match) openModal(match.id);
 }
 
 async function fetchArticles(force = false) {
@@ -69,6 +84,7 @@ async function fetchArticles(force = false) {
       if (cached?.data?.length) {
         allArticles = cached.data;
         renderAll();
+        checkSharedArticleFromUrl();
         if (Date.now() - cached.ts < CACHE_TTL_MS) return;
       }
     } catch (_) {}
@@ -79,7 +95,7 @@ async function fetchArticles(force = false) {
       "id,slug,headline_ml,summary_ml,original_url,image_url,source_name,published_at,region_priority,is_breaking,article_categories(news_categories(slug,name_ml))";
     const url = `${SUPABASE_URL}/rest/v1/news_articles?select=${encodeURIComponent(
       select
-    )}&status=eq.published&order=region_priority.desc,published_at.desc&limit=40`;
+    )}&status=eq.published&order=region_priority.desc,published_at.desc&limit=60`;
 
     const res = await fetch(url, {
       headers: {
@@ -92,8 +108,12 @@ async function fetchArticles(force = false) {
 
     allArticles = data || [];
     localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: allArticles }));
-    document.getElementById("lastUpdatedText").textContent = `Last updated: ${new Date().toLocaleTimeString("en-NZ")}`;
+    const updatedEl = document.getElementById("lastUpdatedText");
+    if (updatedEl) {
+      updatedEl.textContent = `Last updated: ${new Date().toLocaleTimeString("en-NZ")}`;
+    }
     renderAll();
+    checkSharedArticleFromUrl();
   } catch (err) {
     console.error("Failed to fetch articles:", err);
     if (!allArticles.length) {
@@ -117,12 +137,22 @@ function getFilteredArticles() {
     const slugs = (a.article_categories || [])
       .map((ac) => ac.news_categories?.slug)
       .filter(Boolean);
+    const src = (a.source_name || "").toLowerCase();
 
     if (activeCategory === "new-zealand") {
-      return slugs.includes("new-zealand") || (a.source_name || "").toLowerCase().includes("rnz");
+      return slugs.includes("new-zealand") || src.includes("rnz");
     }
     if (activeCategory === "australia") {
-      return slugs.includes("australia") || (a.source_name || "").toLowerCase().includes("abc");
+      return slugs.includes("australia") || src.includes("abc");
+    }
+    if (activeCategory === "kerala") {
+      return slugs.includes("kerala") || a.region_priority === 2 || src.includes("mathrubhumi") || src.includes("oneindia") || src.includes("manorama") || src.includes("asianet");
+    }
+    if (activeCategory === "jobs") {
+      return slugs.includes("jobs") || src.includes("career") || src.includes("jobs");
+    }
+    if (activeCategory === "cinema") {
+      return slugs.includes("cinema") || slugs.includes("entertainment") || src.includes("cinema") || src.includes("filmibeat");
     }
     return slugs.includes(activeCategory);
   });
@@ -132,10 +162,8 @@ function renderAll() {
   const filtered = getFilteredArticles();
 
   // Ticker
-  const tickerItems = (allArticles.filter((a) => a.is_breaking).length
-    ? allArticles.filter((a) => a.is_breaking)
-    : allArticles.slice(0, 6)
-  )
+  const breakingList = allArticles.filter((a) => a.is_breaking);
+  const tickerItems = (breakingList.length ? breakingList : allArticles.slice(0, 6))
     .map((a) => `● ${escapeHtml(a.headline_ml)}`)
     .join("   &nbsp;&nbsp;&nbsp;   ");
   document.getElementById("tickerContent").innerHTML = `${tickerItems}   &nbsp;&nbsp;&nbsp;   ${tickerItems}`;
@@ -209,6 +237,44 @@ function renderAll() {
     .join("");
 }
 
+function wireShareControls(article) {
+  const shareUrl = `${window.location.origin}${window.location.pathname}?article=${encodeURIComponent(article.id)}`;
+  const shareTitle = article.headline_ml || article.original_headline || "മലയാളം ലൈവ്";
+  const excerpt = (article.summary_ml || "").replace(/\s+/g, " ").slice(0, 150);
+  const shareText = `${shareTitle}\n${excerpt}${excerpt ? "..." : ""}`;
+
+  const waBtn = document.getElementById("shareWhatsappBtn");
+  const fbBtn = document.getElementById("shareFacebookBtn");
+  const copyBtn = document.getElementById("copyLinkBtn");
+  const nativeBtn = document.getElementById("shareNativeBtn");
+
+  if (waBtn) {
+    waBtn.href = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${shareUrl}`)}`;
+  }
+  if (fbBtn) {
+    fbBtn.href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+  }
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(`${shareTitle}\n${shareUrl}`);
+        copyBtn.textContent = "Copied ✓";
+        setTimeout(() => (copyBtn.textContent = "Copy Link"), 2000);
+      } catch (_) {
+        prompt("Copy link:", shareUrl);
+      }
+    };
+  }
+  if (nativeBtn) {
+    if (navigator.share) {
+      nativeBtn.style.display = "inline-flex";
+      nativeBtn.onclick = () => navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+    } else {
+      nativeBtn.style.display = "none";
+    }
+  }
+}
+
 function openModal(articleId) {
   const article = allArticles.find((a) => String(a.id) === String(articleId));
   if (!article) return;
@@ -221,11 +287,14 @@ function openModal(articleId) {
   )}</span> • <span>${timeAgo(article.published_at)}</span>`;
   document.getElementById("modalHeadline").textContent = article.headline_ml || "";
   document.getElementById("modalSummary").textContent = article.summary_ml || "";
+
   const sourceLink = document.getElementById("modalSourceLink");
-        sourceLink.href = article.original_url || "#";
-        sourceLink.textContent = article.source_name
-            ? `Read full story on ${article.source_name} ↗`
-            : "Read original ↗";
+  sourceLink.href = article.original_url || "#";
+  sourceLink.textContent = article.source_name
+    ? `Read full story on ${article.source_name} ↗`
+    : "Read original ↗";
+
+  wireShareControls(article);
   document.getElementById("readerModal").hidden = false;
 }
 
