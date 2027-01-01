@@ -221,7 +221,11 @@ function openModal(articleId) {
   )}</span> • <span>${timeAgo(article.published_at)}</span>`;
   document.getElementById("modalHeadline").textContent = article.headline_ml || "";
   document.getElementById("modalSummary").textContent = article.summary_ml || "";
-  document.getElementById("modalSourceLink").href = article.original_url || "#";
+  const sourceLink = document.getElementById("modalSourceLink");
+        sourceLink.href = article.original_url || "#";
+        sourceLink.textContent = article.source_name
+            ? `Read full story on ${article.source_name} ↗`
+            : "Read original ↗";
   document.getElementById("readerModal").hidden = false;
 }
 
