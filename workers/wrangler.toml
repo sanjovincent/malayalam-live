@@ -1,0 +1,6 @@
+name = "malayalam-live-cron"
+main = "cron-trigger.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["*/3 * * * *"]

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>മലയാളം ലൈവ് | New Zealand &amp; Australia Malayalam News</title>
+  <meta name="description" content="New Zealand, Australia, Diaspora, Kerala & World news in Malayalam." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;500;600;700;800&family=Noto+Serif+Malayalam:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Top Utility Bar -->
+  <div class="topbar">
+    <div class="container topbar-inner">
+      <div class="topbar-date" id="liveDate"></div>
+      <div class="topbar-right">
+        <span class="edition-badge">NZ / AU EDITION</span>
+        <button id="refreshBtn" class="topbar-btn" title="Refresh News">↻ പുതുക്കുക</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Masthead -->
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <div class="brand">
+        <a href="#all" class="brand-title">മലയാളം <span>ലൈവ്</span></a>
+        <p class="brand-sub">ന്യൂസിലാൻഡ് • ഓസ്‌ട്രേലിയ • കേരളം • ലോകം</p>
+      </div>
+      <div class="header-search">
+        <input type="search" id="searchInput" placeholder="വാർത്തകൾ തിരയുക..." aria-label="Search news" />
+      </div>
+    </div>
+  </header>
+
+  <!-- Sticky Category Navigation -->
+  <nav class="cat-nav" aria-label="Categories">
+    <div class="container cat-nav-inner" id="categoryTabs">
+      <button class="cat-tab active" data-cat="all">പ്രധാന വാർത്തകൾ</button>
+      <button class="cat-tab" data-cat="new-zealand">ന്യൂസിലാൻഡ്</button>
+      <button class="cat-tab" data-cat="australia">ഓസ്‌ട്രേലിയ</button>
+      <button class="cat-tab" data-cat="diaspora">പ്രവാസം</button>
+      <button class="cat-tab" data-cat="kerala">കേരളം</button>
+      <button class="cat-tab" data-cat="india">ഇന്ത്യ</button>
+      <button class="cat-tab" data-cat="world">ലോകം</button>
+      <button class="cat-tab" data-cat="jobs">ജോലി / വിസ</button>
+      <button class="cat-tab" data-cat="weather">കാലാവസ്ഥ</button>
+      <button class="cat-tab" data-cat="economy">സമ്പദ്‌വ്യവസ്ഥ</button>
+      <button class="cat-tab" data-cat="sports">കായികം</button>
+      <button class="cat-tab" data-cat="cinema">സിനിമ</button>
+    </div>
+  </nav>
+
+  <!-- Breaking News Ticker -->
+  <div class="ticker-bar" id="tickerBar">
+    <div class="container ticker-inner">
+      <span class="ticker-label">LIVE</span>
+      <div class="ticker-track">
+        <div class="ticker-content" id="tickerContent">പുതിയ വാർത്തകൾ ലോഡ് ചെയ്യുന്നു...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main 3-Column Broadsheet Layout -->
+  <main class="container main-grid">
+    <!-- Left Rail: NZ / AU & Briefs -->
+    <aside class="col-left">
+      <div class="section-head">
+        <h2>NZ / AU പ്രധാനപ്പെട്ടവ</h2>
+      </div>
+      <div id="leftRailList" class="brief-list">
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+    </aside>
+
+    <!-- Center Column: Lead Story + Main News Grid -->
+    <section class="col-center">
+      <div id="leadStoryContainer">
+        <div class="skeleton-lead"></div>
+      </div>
+      <div class="section-head mt-lg">
+        <h2 id="mainFeedTitle">ഏറ്റവും പുതിയ വാർത്തകൾ</h2>
+      </div>
+      <div id="mainNewsGrid" class="news-grid">
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+    </section>
+
+    <!-- Right Rail: Trending + Ad Slot -->
+    <aside class="col-right">
+      <div class="section-head">
+        <h2>ടോപ് ഹെഡ്‌ലൈനുകൾ</h2>
+      </div>
+      <div id="rightRailList" class="numbered-list">
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+
+      <div class="ad-slot">
+        <span class="ad-label">ADVERTISEMENT</span>
+        <div class="ad-box">
+          <strong>മലയാളം ലൈവ്</strong>
+          <p>ന്യൂസിലാൻഡ് &amp; ഓസ്‌ട്രേലിയ പരസ്യങ്ങൾക്കായി ബന്ധപ്പെടുക</p>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Reader Modal -->
+  <div class="modal-backdrop" id="readerModal" hidden>
+    <article class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalHeadline">
+      <button class="modal-close" id="modalClose" aria-label="Close">×</button>
+      <div id="modalImageWrap" class="modal-img-wrap"></div>
+      <div class="modal-body">
+        <div class="modal-meta" id="modalMeta"></div>
+        <h2 id="modalHeadline" class="modal-headline"></h2>
+        <p id="modalSummary" class="modal-summary"></p>
+        <div class="modal-actions">
+          <a id="modalSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary">
+            മൂലവാർത്ത വായിക്കുക ↗
+          </a>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div><strong>മലയാളം ലൈവ്</strong> — NZ &amp; Australia Malayalam Digital Newspaper</div>
+      <div id="lastUpdatedText" class="footer-meta"></div>
+    </div>
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
