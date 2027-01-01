@@ -11,7 +11,7 @@
   --font-serif: "Noto Serif Malayalam", "Noto Sans Malayalam", Georgia, serif;
 }
 
-* { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; }
 
 body {
   margin: 0;
@@ -19,6 +19,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   line-height: 1.55;
+  overflow-x: hidden;
 }
 
 .container {
@@ -44,6 +45,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 .edition-badge {
   background: var(--accent);
@@ -53,6 +55,7 @@ body {
   font-weight: 700;
   font-size: 11px;
   letter-spacing: 0.4px;
+  white-space: nowrap;
 }
 .topbar-btn {
   background: transparent;
@@ -63,6 +66,7 @@ body {
   cursor: pointer;
   font-size: 12px;
   font-family: inherit;
+  white-space: nowrap;
 }
 .topbar-btn:hover { background: #1e293b; }
 
@@ -118,6 +122,7 @@ body {
   display: flex;
   gap: 4px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   padding-top: 4px;
   padding-bottom: 4px;
@@ -233,6 +238,10 @@ body {
   color: #334155;
   font-size: 15px;
   line-height: 1.65;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* Center News Grid */
@@ -378,7 +387,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 12px;
   z-index: 50;
 }
 .modal-backdrop[hidden] { display: none; }
@@ -386,7 +395,7 @@ body {
   background: var(--surface);
   max-width: 720px;
   width: 100%;
-  max-height: 90vh;
+  max-height: 92vh;
   overflow-y: auto;
   border-radius: 10px;
   position: relative;
@@ -416,15 +425,52 @@ body {
 .modal-headline {
   font-family: var(--font-serif);
   margin: 8px 0 12px;
-  font-size: 24px;
+  font-size: clamp(20px, 3vw, 26px);
   line-height: 1.35;
 }
 .modal-summary {
   font-size: 16px;
-  line-height: 1.8;
+  line-height: 1.85;
   color: #1e293b;
+  white-space: pre-line;
+  margin: 0;
 }
-.modal-actions { margin-top: 20px; }
+
+/* Share Bar */
+.share-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  color: #111827;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.share-btn:hover { background: #f1f5f9; }
+.share-btn.whatsapp {
+  background: #25d366;
+  border-color: #25d366;
+  color: #fff;
+}
+.share-btn.facebook {
+  background: #1877f2;
+  border-color: #1877f2;
+  color: #fff;
+}
+
+.modal-actions { margin-top: 16px; }
 .btn-primary {
   display: inline-block;
   background: var(--accent);
@@ -474,7 +520,16 @@ body {
   .col-right { order: 3; }
 }
 @media (max-width: 640px) {
-  .news-grid { grid-template-columns: 1fr; }
+  .topbar-date {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 55%;
+  }
+  .news-grid { grid-template-columns: 1fr; gap: 12px; }
   .header-search { width: 100%; }
   .header-search input { width: 100%; }
+  .lead-body { padding: 14px; }
+  .modal-body { padding: 16px; }
+  .share-btn { flex: 1 1 calc(50% - 8px); }
 }
