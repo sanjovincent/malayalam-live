@@ -1,5 +1,5 @@
 const SUPABASE_URL = "https://dnvvwkwezhnppdyxigrx.supabase.co";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY"; // Replace with your public anon/publishable key
+const SUPABASE_ANON_KEY = "sb_publishable_Xx5lMW6KuXU2Xgd38VrrMA_7xn2ySRW"; // Replace with your public anon/publishable key
 
 const CACHE_KEY = "ml_live_articles_v1";
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
