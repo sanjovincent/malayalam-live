@@ -8,20 +8,48 @@ const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
 function extractTag(xml: string, tag: string): string {
   const cdataRegex = new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>`, "i");
   const cdataMatch = xml.match(cdataRegex);
-  if (cdataMatch) return cdataMatch[1].trim();
+  if (cdataMatch) return cdataMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
   const regex = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i");
   const match = xml.match(regex);
-  return match ? match[1].replace(/<[^>]+>/g, "").trim() : "";
+  return match ? match[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "";
+}
+
+function isValidArticleImage(url: string): boolean {
+  const lower = url.toLowerCase();
+  const badPatterns = [
+    "logo",
+    "icon",
+    "avatar",
+    "placeholder",
+    "pixel",
+    "1x1",
+    "spacer",
+    "default",
+    "googleusercontent.com/news",
+  ];
+  return lower.startsWith("http") && !badPatterns.some((p) => lower.includes(p));
 }
 
 function extractImage(itemXml: string): string | null {
   const mediaMatch = itemXml.match(/<media:(?:content|thumbnail)[^>]+url=["']([^"']+)["']/i);
-  if (mediaMatch) return mediaMatch[1];
+  if (mediaMatch && isValidArticleImage(mediaMatch[1])) return mediaMatch[1];
+
   const encMatch = itemXml.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]*type=["']image\//i);
-  if (encMatch) return encMatch[1];
-  const imgMatch = itemXml.match(/<img[^>]+src=["']([^"']+)["']/i);
-  return imgMatch ? imgMatch[1] : null;
+  if (encMatch && isValidArticleImage(encMatch[1])) return encMatch[1];
+
+  const imgMatches = [...itemXml.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)];
+  for (const m of imgMatches) {
+    if (isValidArticleImage(m[1])) return m[1];
+  }
+
+  return null;
+}
+
+function parsePublishedDate(pubDate: string): string {
+  if (!pubDate) return new Date().toISOString();
+  const parsed = new Date(pubDate);
+  return isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
 }
 
 serve(async (req) => {
@@ -53,7 +81,10 @@ serve(async (req) => {
       const timeout = setTimeout(() => controller.abort(), 10000);
       const res = await fetch(source.feed_url, {
         signal: controller.signal,
-        headers: { "User-Agent": "MalayalamLiveBot/1.0" },
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; MalayalamLive/1.0; +https://malayalamlive.pages.dev)",
+          "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+        },
       });
       clearTimeout(timeout);
 
@@ -67,12 +98,16 @@ serve(async (req) => {
         const title = extractTag(itemXml, "title");
         const link = extractTag(itemXml, "link");
         const description = extractTag(itemXml, "description");
+        const contentEncoded = extractTag(itemXml, "content:encoded");
+        const fullText = contentEncoded && contentEncoded.length > description.length
+          ? contentEncoded
+          : description;
         const pubDate = extractTag(itemXml, "pubDate");
         const image_url = extractImage(itemXml);
 
         if (!title || !link) continue;
 
-        // Skip duplicates quickly before calling OpenAI
+        // Skip duplicates quickly before calling AI
         const { data: existing } = await supabase
           .from("news_articles")
           .select("id")
@@ -90,11 +125,11 @@ serve(async (req) => {
           },
           body: JSON.stringify({
             original_headline: title,
-            description,
+            description: fullText,
             source_name: source.name,
             source_id: source.id,
             original_url: link,
-            published_at: pubDate ? new Date(pubDate).toISOString() : new Date().toISOString(),
+            published_at: parsePublishedDate(pubDate),
             image_url,
           }),
         });
