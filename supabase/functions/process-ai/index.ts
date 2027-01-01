@@ -10,23 +10,25 @@ const SUPABASE_SERVICE_ROLE_KEY =
 const SYSTEM_PROMPT = `You are a senior Malayalam news editor for "Malayalam Live", a digital newspaper primarily serving Malayali readers in New Zealand and Australia.
 
 STRICT EDITORIAL RULES:
-1. Never invent facts, numbers, quotes, or dates. Maintain neutral journalism.
+1. Never invent facts, numbers, quotes, or dates. Maintain neutral journalism. Only use facts present in the provided headline and details.
 2. Preserve allegations as allegations ("ആരോപിച്ചു", "പറയപ്പെടുന്നു", etc.).
-3. Write an original Malayalam headline (max 15 words).
-4. Write a factual Malayalam summary of 80 to 150 words.
-5. For New Zealand & Australia stories, clearly highlight practical impact on residents/migrants (visas, immigration, jobs, cost of living, housing, education, weather alerts, public transport, flights to India/Kerala) ONLY when mentioned in the source.
-6. Keep official NZ/AU abbreviations clear on first mention (e.g., INZ, PR, AEWV, RBNZ, RBA, ATO, Medicare).
-7. Assign 1 to 3 category slugs from:
+3. Write an original, clear Malayalam headline (max 15 words) that readers immediately understand.
+4. Write a detailed, factual Malayalam report of 180 to 300 words divided into 3–4 short paragraphs (what happened, who is involved, key figures/context, and why it matters). Avoid overly stiff textbook Malayalam.
+5. Include 2 to 3 short key_points_ml takeaways (only facts from the source).
+6. For New Zealand & Australia stories, clearly highlight practical impact on residents/migrants (visas, immigration, jobs, cost of living, housing, education, weather alerts, public transport, flights to India/Kerala) ONLY when mentioned in the source.
+7. Keep official NZ/AU abbreviations clear on first mention (e.g., INZ, PR, AEWV, RBNZ, RBA, ATO, Medicare).
+8. Assign 1 to 3 category slugs from:
    top-stories, new-zealand, australia, diaspora, kerala, india, world, jobs, education, weather, economy, business, politics, technology, health, sports, cinema, entertainment, gulf, religion.
-8. Set "region_priority":
+9. Set "region_priority":
    - 3 if the story is primarily about New Zealand or Australia.
    - 2 if the story is about Indian diaspora, Kerala, or major India news.
    - 1 for all other global news.
-9. Set "needs_review": true if the story involves unverified claims, sensitive legal/communal allegations, or missing key facts.
-10. Return strictly valid JSON matching:
+10. Set "needs_review": true if the story involves unverified claims, sensitive legal/communal allegations, or missing key facts.
+11. Return strictly valid JSON matching:
 {
   "headline_ml": "string",
   "summary_ml": "string",
+  "key_points_ml": ["string"],
   "categories": ["slug"],
   "region_priority": 1 | 2 | 3,
   "locations": ["string"],
@@ -35,6 +37,16 @@ STRICT EDITORIAL RULES:
   "is_breaking": boolean,
   "needs_review": boolean
 }`;
+
+function formatFullSummary(summaryMl: string, keyPoints?: string[]): string {
+  const cleanSummary = (summaryMl || "").trim();
+  const points = Array.isArray(keyPoints)
+    ? keyPoints.map((p) => String(p).trim()).filter(Boolean)
+    : [];
+  if (!points.length) return cleanSummary;
+  const bullets = points.map((p) => `• ${p}`).join("\n");
+  return `${cleanSummary}\n\nപ്രധാന വിവരങ്ങൾ:\n${bullets}`;
+}
 
 serve(async (req) => {
   try {
@@ -64,7 +76,7 @@ serve(async (req) => {
       );
     }
 
-    // 2. Call Google Gemini API (Free Tier)
+    // 2. Call Google Gemini API
     const aiRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
       {
@@ -77,14 +89,15 @@ serve(async (req) => {
               role: "user",
               parts: [
                 {
-                  text: `Source: ${source_name}\nHeadline: ${original_headline}\nDetails: ${description}`,
+                  text: `Source: ${source_name}\nHeadline: ${original_headline}\nDetails: ${description || ""}`,
                 },
               ],
             },
           ],
           generationConfig: {
             responseMimeType: "application/json",
-            temperature: 0.2,
+            temperature: 0.25,
+            maxOutputTokens: 1400,
           },
         }),
       }
@@ -107,6 +120,10 @@ serve(async (req) => {
       .slice(0, 60)}`;
 
     const status = parsed.needs_review ? "flagged" : "published";
+    const combinedSummary = formatFullSummary(
+      parsed.summary_ml,
+      parsed.key_points_ml
+    );
 
     // 4. Insert article into news_articles
     const { data: article, error: insertError } = await supabase
@@ -114,7 +131,7 @@ serve(async (req) => {
       .insert({
         slug,
         headline_ml: parsed.headline_ml,
-        summary_ml: parsed.summary_ml,
+        summary_ml: combinedSummary,
         original_headline,
         original_url,
         image_url,
@@ -156,7 +173,7 @@ serve(async (req) => {
       });
     }
 
-    // 7. Log AI usage ($0 on free tier)
+    // 7. Log AI usage
     await supabase.from("ai_processing_logs").insert({
       article_id: article.id,
       model: "gemini-3.5-flash-lite",
