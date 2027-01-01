@@ -3,7 +3,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const CRON_SECRET = Deno.env.get("CRON_SECRET") || "";
+const CRON_SECRET = (Deno.env.get("CRON_SECRET") || "").trim();
+
+const MAX_ITEMS_PER_SOURCE = 4;
+const SOURCE_PAUSE_MS = 1500;
 
 function extractTag(xml: string, tag: string): string {
   const cdataRegex = new RegExp(`<${tag}[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>`, "i");
@@ -52,13 +55,19 @@ function parsePublishedDate(pubDate: string): string {
   return isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
 }
 
+function isAuthorized(req: Request): boolean {
+  if (!CRON_SECRET) return true;
+  const auth = (req.headers.get("Authorization") || "").trim();
+  const customHeader = (req.headers.get("x-cron-secret") || "").trim();
+  return auth === `Bearer ${CRON_SECRET}` || customHeader === CRON_SECRET;
+}
+
 serve(async (req) => {
-  // Optional bearer check when triggered by Cloudflare Worker cron
-  if (CRON_SECRET) {
-    const auth = req.headers.get("Authorization");
-    if (auth !== `Bearer ${CRON_SECRET}`) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
-    }
+  if (!isAuthorized(req)) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -69,12 +78,16 @@ serve(async (req) => {
     .eq("source_type", "rss");
 
   if (error || !sources?.length) {
-    return new Response(JSON.stringify({ message: "No active RSS sources", error }), { status: 200 });
+    return new Response(JSON.stringify({ message: "No active RSS sources", error }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
-  const summary: Array<{ source: string; fetched: number; sent: number; error?: string }> = [];
+  const summary: Array<{ source: string; fetched: number; sent: number; failedAi?: number; error?: string }> = [];
 
-  for (const source of sources) {
+  for (let i = 0; i < sources.length; i++) {
+    const source = sources[i];
     const started = Date.now();
     try {
       const controller = new AbortController();
@@ -90,9 +103,11 @@ serve(async (req) => {
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const xml = await res.text();
-      const items = [...xml.matchAll(/<item[\s\S]*?<\/item>/gi)].slice(0, 8); // Top 8 latest per run
+      const items = [...xml.matchAll(/<item[\s\S]*?<\/item>/gi)].slice(0, MAX_ITEMS_PER_SOURCE);
 
       let sent = 0;
+      let failedAi = 0;
+
       for (const match of items) {
         const itemXml = match[0];
         const title = extractTag(itemXml, "title");
@@ -107,7 +122,6 @@ serve(async (req) => {
 
         if (!title || !link) continue;
 
-        // Skip duplicates quickly before calling AI
         const { data: existing } = await supabase
           .from("news_articles")
           .select("id")
@@ -116,8 +130,7 @@ serve(async (req) => {
 
         if (existing) continue;
 
-        // Send to process-ai Edge Function
-        await fetch(`${SUPABASE_URL}/functions/v1/process-ai`, {
+        const aiRes = await fetch(`${SUPABASE_URL}/functions/v1/process-ai`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -133,10 +146,19 @@ serve(async (req) => {
             image_url,
           }),
         });
-        sent++;
+
+        if (aiRes.ok) {
+          sent++;
+        } else {
+          failedAi++;
+        }
       }
 
-      await supabase.from("news_sources").update({ last_fetched_at: new Date().toISOString(), last_error: null }).eq("id", source.id);
+      await supabase
+        .from("news_sources")
+        .update({ last_fetched_at: new Date().toISOString(), last_error: null })
+        .eq("id", source.id);
+
       await supabase.from("ingestion_logs").insert({
         source_id: source.id,
         status: "success",
@@ -145,7 +167,7 @@ serve(async (req) => {
         duration_ms: Date.now() - started,
       });
 
-      summary.push({ source: source.name, fetched: items.length, sent });
+      summary.push({ source: source.name, fetched: items.length, sent, failedAi });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       await supabase.from("news_sources").update({ last_error: msg }).eq("id", source.id);
@@ -156,6 +178,10 @@ serve(async (req) => {
         duration_ms: Date.now() - started,
       });
       summary.push({ source: source.name, fetched: 0, sent: 0, error: msg });
+    }
+
+    if (i < sources.length - 1) {
+      await new Promise((r) => setTimeout(r, SOURCE_PAUSE_MS));
     }
   }
 
