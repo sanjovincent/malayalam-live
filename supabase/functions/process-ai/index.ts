@@ -37,12 +37,13 @@ STRICT EDITORIAL RULES:
 1. Never invent facts, numbers, quotes, or dates. Maintain neutral journalism. Only use facts present in the provided headline and details.
 2. Preserve allegations as allegations ("ആരോപിച്ചു", "പറയപ്പെടുന്നു", etc.).
 3. Write an original, clear Malayalam headline (max 15 words) that readers immediately understand.
-4. Write "summary_ml" as a clear Malayalam EXPLANATION (180 to 300 words) in 3–4 short paragraphs separated by blank lines:
-   - What happened (direct facts).
-   - Background / context needed to understand why it happened.
+4. Write "summary_ml" as a detailed, comprehensive Malayalam news report (300 to 450 words) divided into 4–5 clear paragraphs separated by blank lines:
+   - What happened (all direct facts, numbers, dates, and names from the source).
+   - Detailed background and context needed to fully understand the story.
+   - Official responses, statements, or key perspectives mentioned in the source.
    - Why it matters / practical impact (especially for NZ/AU Malayali readers when relevant).
    Avoid overly stiff textbook Malayalam.
-5. Include 2 to 3 short key_points_ml takeaways (only facts from the source).
+5. Include 3 to 4 concise key_points_ml takeaways (only facts from the source).
 6. For New Zealand & Australia stories, clearly highlight practical impact on residents/migrants (visas, immigration, jobs, cost of living, housing, education, weather alerts, public transport, flights to India/Kerala) ONLY when mentioned in the source.
 7. Keep official NZ/AU abbreviations clear on first mention (e.g., INZ, PR, AEWV, RBNZ, RBA, ATO, Medicare).
 
@@ -249,7 +250,7 @@ serve(async (req) => {
           generationConfig: {
             responseMimeType: "application/json",
             temperature: 0.15,
-            maxOutputTokens: 1400,
+            maxOutputTokens: 2000,
           },
         }),
       }
