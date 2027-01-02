@@ -31,14 +31,8 @@
     <header class="brand-header">
       <div class="container brand-inner">
         <a href="./" class="brand-logo" aria-label="News Collective Malayalam">
-          <img
-            src="assets/logo.png"
-            alt="News Collective Malayalam"
-            class="brand-logo-img"
-            onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
-          />
-          <div class="brand-fallback" style="display: none">
-            <span class="brand-n-badge">N</span>
+          <div class="brand-fallback">
+            <span class="brand-n-badge" aria-hidden="true">N</span>
             <div class="brand-wordmark">
               <span class="brand-main">News Collective</span>
               <span class="brand-sub">MALAYALAM</span>
@@ -90,7 +84,7 @@
     </div>
 
     <main class="container page-main">
-      <!-- Hero Grid (Mockup inspired: big featured image + 4 right-side briefs) -->
+      <!-- Hero Grid -->
       <section class="hero-section">
         <div id="leadStoryContainer" class="hero-lead"></div>
         <aside class="hero-side">
@@ -102,7 +96,7 @@
         </aside>
       </section>
 
-      <!-- Main Feed + Numbered Top Picks Rail (Onmanorama inspired) -->
+      <!-- Main Feed + Numbered Top Picks Rail -->
       <section class="content-layout">
         <div class="content-primary">
           <div class="section-heading">
@@ -129,7 +123,9 @@
         <div class="footer-brand">
           <strong>News Collective</strong> <span>MALAYALAM</span>
         </div>
-        <p>Automated Malayalam news curated for readers in New Zealand, Australia, Kerala, and worldwide.</p>
+        <p class="footer-copy">
+          Automated Malayalam news curated for readers in New Zealand, Australia, Kerala, and worldwide.
+        </p>
       </div>
     </footer>
 
