@@ -1,152 +1,162 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ml">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>മലയാളം ലൈവ് | New Zealand &amp; Australia Malayalam News</title>
-  <meta name="description" content="New Zealand, Australia, Diaspora, Kerala & World news in Malayalam." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;500;600;700;800&family=Noto+Serif+Malayalam:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css" />
-</head>
-<body>
-  <!-- Top Utility Bar -->
-  <div class="topbar">
-    <div class="container topbar-inner">
-      <div class="topbar-date" id="liveDate"></div>
-      <div class="topbar-right">
-        <span class="edition-badge">NZ / AU EDITION</span>
-        <button id="refreshBtn" class="topbar-btn" title="Refresh News">↻ Refresh</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Masthead -->
-  <header class="masthead">
-    <div class="container masthead-inner">
-      <div class="brand">
-        <a href="#all" class="brand-title">മലയാളം <span>ലൈവ്</span></a>
-        <p class="brand-sub">ന്യൂസിലാൻഡ് • ഓസ്‌ട്രേലിയ • കേരളം • ലോകം</p>
-      </div>
-      <div class="header-search">
-        <input type="search" id="searchInput" placeholder="വാർത്തകൾ തിരയുക..." aria-label="Search news" />
-      </div>
-    </div>
-  </header>
-
-  <!-- Sticky Category Navigation -->
-  <nav class="cat-nav" aria-label="Categories">
-    <div class="container cat-nav-inner" id="categoryTabs">
-      <button class="cat-tab active" data-cat="all">പ്രധാന വാർത്തകൾ</button>
-      <button class="cat-tab" data-cat="new-zealand">ന്യൂസിലാൻഡ്</button>
-      <button class="cat-tab" data-cat="australia">ഓസ്‌ട്രേലിയ</button>
-      <button class="cat-tab" data-cat="diaspora">പ്രവാസം</button>
-      <button class="cat-tab" data-cat="kerala">കേരളം</button>
-      <button class="cat-tab" data-cat="india">ഇന്ത്യ</button>
-      <button class="cat-tab" data-cat="world">ലോകം</button>
-      <button class="cat-tab" data-cat="jobs">ജോലി / വിസ</button>
-      <button class="cat-tab" data-cat="weather">കാലാവസ്ഥ</button>
-      <button class="cat-tab" data-cat="economy">സമ്പദ്‌വ്യവസ്ഥ</button>
-      <button class="cat-tab" data-cat="sports">കായികം</button>
-      <button class="cat-tab" data-cat="cinema">സിനിമ</button>
-    </div>
-  </nav>
-
-  <!-- Breaking News Ticker -->
-  <div class="ticker-bar" id="tickerBar">
-    <div class="container ticker-inner">
-      <span class="ticker-label">LIVE</span>
-      <div class="ticker-track">
-        <div class="ticker-content" id="tickerContent">പുതിയ വാർത്തകൾ ലോഡ് ചെയ്യുന്നു...</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Main 3-Column Broadsheet Layout -->
-  <main class="container main-grid">
-    <!-- Left Rail: NZ / AU & Briefs -->
-    <aside class="col-left">
-      <div class="section-head">
-        <h2>NZ / AU പ്രധാനപ്പെട്ടവ</h2>
-      </div>
-      <div id="leftRailList" class="brief-list">
-        <div class="skeleton-card"></div>
-        <div class="skeleton-card"></div>
-        <div class="skeleton-card"></div>
-      </div>
-    </aside>
-
-    <!-- Center Column: Lead Story + Main News Grid -->
-    <section class="col-center">
-      <div id="leadStoryContainer">
-        <div class="skeleton-lead"></div>
-      </div>
-      <div class="section-head mt-lg">
-        <h2 id="mainFeedTitle">ഏറ്റവും പുതിയ വാർത്തകൾ</h2>
-      </div>
-      <div id="mainNewsGrid" class="news-grid">
-        <div class="skeleton-card"></div>
-        <div class="skeleton-card"></div>
-        <div class="skeleton-card"></div>
-        <div class="skeleton-card"></div>
-      </div>
-    </section>
-
-    <!-- Right Rail: Trending + Ad Slot -->
-    <aside class="col-right">
-      <div class="section-head">
-        <h2>ടോപ് ഹെഡ്‌ലൈനുകൾ</h2>
-      </div>
-      <div id="rightRailList" class="numbered-list">
-        <div class="skeleton-card"></div>
-        <div class="skeleton-card"></div>
-      </div>
-
-      <div class="ad-slot">
-        <span class="ad-label">ADVERTISEMENT</span>
-        <div class="ad-box">
-          <strong>മലയാളം ലൈവ്</strong>
-          <p>ന്യൂസിലാൻഡ് &amp; ഓസ്‌ട്രേലിയ പരസ്യങ്ങൾക്കായി ബന്ധപ്പെടുക</p>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>News Collective Malayalam — NZ, AU, Kerala &amp; World News</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Malayalam:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Top Utility Bar -->
+    <div class="utility-bar">
+      <div class="container utility-inner">
+        <div class="utility-left">
+          <span id="liveDate">Saturday, 2 January 2027</span>
+          <span class="dot">•</span>
+          <span id="lastUpdatedText">NZ / AU Edition</span>
+        </div>
+        <div class="utility-right">
+          <button id="refreshBtn" class="utility-btn" type="button">↻ Refresh</button>
         </div>
       </div>
-    </aside>
-  </main>
+    </div>
 
-  <!-- Reader Modal -->
-  <div class="modal-backdrop" id="readerModal" hidden>
-    <article class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalHeadline">
-      <button class="modal-close" id="modalClose" aria-label="Close">×</button>
-      <div id="modalImageWrap" class="modal-img-wrap"></div>
-      <div class="modal-body">
-        <div class="modal-meta" id="modalMeta"></div>
-        <h2 id="modalHeadline" class="modal-headline"></h2>
-        <p id="modalSummary" class="modal-summary"></p>
+    <!-- Main Brand Header -->
+    <header class="brand-header">
+      <div class="container brand-inner">
+        <a href="./" class="brand-logo" aria-label="News Collective Malayalam">
+          <img
+            src="assets/logo.png"
+            alt="News Collective Malayalam"
+            class="brand-logo-img"
+            onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+          />
+          <div class="brand-fallback" style="display: none">
+            <span class="brand-n-badge">N</span>
+            <div class="brand-wordmark">
+              <span class="brand-main">News Collective</span>
+              <span class="brand-sub">MALAYALAM</span>
+            </div>
+          </div>
+        </a>
 
-        <div class="share-bar" aria-label="Share article">
-          <button type="button" id="shareNativeBtn" class="share-btn">Share ↗</button>
-          <a id="shareWhatsappBtn" class="share-btn whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-          <a id="shareFacebookBtn" class="share-btn facebook" target="_blank" rel="noopener noreferrer">Facebook</a>
-          <button type="button" id="copyLinkBtn" class="share-btn">Copy Link</button>
-        </div>
-
-        <div class="modal-actions">
-          <a id="modalSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary">
-            Read original ↗
-          </a>
+        <div class="header-actions">
+          <div class="search-wrap">
+            <input
+              id="searchInput"
+              type="search"
+              placeholder="വാർത്തകൾ തിരയുക..."
+              aria-label="Search news"
+            />
+          </div>
         </div>
       </div>
-    </article>
-  </div>
+    </header>
 
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div><strong>മലയാളം ലൈവ്</strong> — NZ &amp; Australia Malayalam Digital Newspaper</div>
-      <div id="lastUpdatedText" class="footer-meta"></div>
+    <!-- Sticky Category Navigation -->
+    <nav class="cat-nav" aria-label="News categories">
+      <div class="container">
+        <div id="categoryTabs" class="cat-tabs">
+          <button class="cat-tab active" data-cat="all" type="button">ഹോം</button>
+          <button class="cat-tab" data-cat="kerala" type="button">കേരളം</button>
+          <button class="cat-tab" data-cat="new-zealand" type="button">ന്യൂസിലാൻഡ്</button>
+          <button class="cat-tab" data-cat="australia" type="button">ഓസ്ട്രേലിയ</button>
+          <button class="cat-tab" data-cat="india" type="button">ഇന്ത്യ</button>
+          <button class="cat-tab" data-cat="world" type="button">ലോകം</button>
+          <button class="cat-tab" data-cat="business" type="button">വ്യാപാരം</button>
+          <button class="cat-tab" data-cat="sports" type="button">കായികം</button>
+          <button class="cat-tab" data-cat="cinema" type="button">സിനിമ</button>
+          <button class="cat-tab" data-cat="technology" type="button">സാങ്കേതികം</button>
+          <button class="cat-tab" data-cat="jobs" type="button">ജോലി</button>
+          <button class="cat-tab" data-cat="weather" type="button">കാലാവസ്ഥ</button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Breaking Ticker -->
+    <div class="ticker-bar">
+      <div class="container ticker-inner">
+        <span class="ticker-pill">LIVE</span>
+        <div class="ticker-viewport">
+          <div id="tickerContent" class="ticker-track">വാർത്തകൾ ലോഡ് ചെയ്യുന്നു...</div>
+        </div>
+      </div>
     </div>
-  </footer>
 
-  <script src="js/app.js"></script>
-</body>
+    <main class="container page-main">
+      <!-- Hero Grid (Mockup inspired: big featured image + 4 right-side briefs) -->
+      <section class="hero-section">
+        <div id="leadStoryContainer" class="hero-lead"></div>
+        <aside class="hero-side">
+          <div class="section-heading compact">
+            <span class="accent-bar"></span>
+            <h2>ഏറ്റവും പുതിയത്</h2>
+          </div>
+          <div id="leftRailList" class="hero-side-list"></div>
+        </aside>
+      </section>
+
+      <!-- Main Feed + Numbered Top Picks Rail (Onmanorama inspired) -->
+      <section class="content-layout">
+        <div class="content-primary">
+          <div class="section-heading">
+            <span class="accent-bar"></span>
+            <h2 id="mainFeedTitle">പ്രധാന വാർത്തകൾ</h2>
+          </div>
+          <div id="mainNewsGrid" class="news-grid"></div>
+        </div>
+
+        <aside class="content-rail">
+          <div class="rail-box">
+            <div class="section-heading compact">
+              <span class="accent-bar"></span>
+              <h2>ടോപ് പിക്സ്</h2>
+            </div>
+            <div id="rightRailList" class="top-picks-list"></div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <strong>News Collective</strong> <span>MALAYALAM</span>
+        </div>
+        <p>Automated Malayalam news curated for readers in New Zealand, Australia, Kerala, and worldwide.</p>
+      </div>
+    </footer>
+
+    <!-- Reader Modal -->
+    <div id="readerModal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalHeadline">
+        <button id="modalClose" class="modal-close" type="button" aria-label="Close">×</button>
+        <div id="modalImageWrap" class="modal-img-wrap"></div>
+        <div class="modal-body">
+          <div id="modalMeta" class="meta-row"></div>
+          <h2 id="modalHeadline" class="modal-headline"></h2>
+          <div id="modalSummary" class="modal-summary"></div>
+          <div class="modal-actions">
+            <a id="modalSourceLink" class="btn-source" href="#" target="_blank" rel="noopener noreferrer">
+              Read full story ↗
+            </a>
+            <div class="share-row">
+              <a id="shareWhatsappBtn" class="share-btn wa" href="#" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+              <a id="shareFacebookBtn" class="share-btn fb" href="#" target="_blank" rel="noopener noreferrer">Facebook</a>
+              <button id="copyLinkBtn" class="share-btn" type="button">Copy Link</button>
+              <button id="shareNativeBtn" class="share-btn" type="button" style="display: none">Share</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
 </html>
