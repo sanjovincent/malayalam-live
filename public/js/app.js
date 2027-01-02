@@ -1,13 +1,16 @@
 const SUPABASE_URL = "https://dnvvwkwezhnppdyxigrx.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Xx5lMW6KuXU2Xgd38VrrMA_7xn2ySRW";
 
-const CACHE_KEY = "ml_live_articles_v4";
+const CACHE_KEY = "ml_live_articles_v5";
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const FETCH_LIMIT = 120;
+const INITIAL_GRID_COUNT = 24;
+const GRID_STEP = 24;
 
 let allArticles = [];
 let activeCategory = "all";
 let searchQuery = "";
+let gridVisibleCount = INITIAL_GRID_COUNT;
 
 const FALLBACK_POOL = {
   "new-zealand": [
@@ -83,13 +86,6 @@ const FALLBACK_POOL = {
     "https://images.unsplash.com/photo-1495020689067-958852a7765e?auto=format&fit=crop&w=900&q=75",
     "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=900&q=75",
   ],
-};
-
-const FALLBACK_IMAGES = {
-  nz: FALLBACK_POOL["new-zealand"][0],
-  au: FALLBACK_POOL.australia[0],
-  sports: FALLBACK_POOL.sports[0],
-  default: FALLBACK_POOL.default[0],
 };
 
 const CATEGORY_LABELS = {
@@ -412,15 +408,50 @@ function getFilteredArticles() {
   });
 }
 
+function ensureLoadMoreButton(gridEl, remainingCount) {
+  const parent = gridEl.parentElement;
+  if (!parent) return;
+
+  let wrap = document.getElementById("loadMoreWrap");
+  if (!wrap) {
+    wrap = document.createElement("div");
+    wrap.id = "loadMoreWrap";
+    wrap.style.cssText = "margin-top: 20px; text-align: center;";
+    parent.appendChild(wrap);
+  }
+
+  if (remainingCount <= 0) {
+    wrap.innerHTML = "";
+    return;
+  }
+
+  wrap.innerHTML = `
+    <button id="loadMoreBtn" class="utility-btn" type="button" style="padding: 10px 20px; font-size: 13px;">
+      കൂടുതൽ വാർത്തകൾ കാണുക (${remainingCount} ബാക്കി)
+    </button>
+  `;
+
+  const btn = document.getElementById("loadMoreBtn");
+  if (btn) {
+    btn.onclick = () => {
+      gridVisibleCount += GRID_STEP;
+      renderAll();
+    };
+  }
+}
+
 function renderAll() {
   const filtered = dedupeArticles(getFilteredArticles());
+  const isHomeAll = activeCategory === "all" && !searchQuery;
 
+  // Ticker
   const breakingList = allArticles.filter((a) => a.is_breaking);
   const tickerItems = (breakingList.length ? breakingList : allArticles.slice(0, 10))
     .map((a) => `● ${escapeHtml(a.headline_ml)}`)
     .join("   &nbsp;&nbsp;&nbsp;   ");
   document.getElementById("tickerContent").innerHTML = `${tickerItems}   &nbsp;&nbsp;&nbsp;   ${tickerItems}`;
 
+  // Hero Lead
   const leadEl = document.getElementById("leadStoryContainer");
   if (filtered.length > 0) {
     const lead = filtered[0];
@@ -442,8 +473,31 @@ function renderAll() {
     leadEl.innerHTML = `<div class="brief-item">ഈ വിഭാഗത്തിൽ നിലവിൽ വാർത്തകൾ ഇല്ല.</div>`;
   }
 
+  // Hero Side Rail: Thumbnail Briefs (latest 4 items next to hero on Home)
+  const briefsSource = isHomeAll ? filtered.slice(1, 5) : allArticles.slice(0, 4);
+  document.getElementById("leftRailList").innerHTML = briefsSource
+    .map((a) => {
+      const thumbFallback = pickFromPool(getPrimaryCategorySlug(a) || "default", String(a.id || ""));
+      return `
+      <article class="brief-item" data-id="${a.id}">
+        <img class="brief-thumb" loading="lazy" src="${escapeHtml(getImage(a))}" alt="${escapeHtml(a.headline_ml)}" onerror="this.onerror=null;this.src='${thumbFallback}'" />
+        <div>
+          <h4>${escapeHtml(a.headline_ml)}</h4>
+          <div class="meta-row">
+            ${getRegionBadge(a)}
+            <span>${timeAgo(a.published_at)}</span>
+          </div>
+        </div>
+      </article>`;
+    })
+    .join("");
+
+  // Main Grid (avoid repeating the 4 side-rail briefs on the default home view)
   const gridEl = document.getElementById("mainNewsGrid");
-  const rest = filtered.slice(1, 45);
+  const gridStart = isHomeAll ? 5 : 1;
+  const gridPool = filtered.slice(gridStart);
+  const rest = gridPool.slice(0, gridVisibleCount);
+
   gridEl.innerHTML = rest
     .map((a) => {
       const cardFallback = pickFromPool(getPrimaryCategorySlug(a) || "default", String(a.id || ""));
@@ -462,25 +516,9 @@ function renderAll() {
     })
     .join("");
 
-  const nzAu = allArticles
-    .filter((a) => {
-      const slugs = getCategorySlugs(a);
-      return slugs.includes("new-zealand") || slugs.includes("australia") || (a.region_priority || 1) === 3;
-    })
-    .slice(0, 10);
-  document.getElementById("leftRailList").innerHTML = (nzAu.length ? nzAu : allArticles.slice(0, 10))
-    .map(
-      (a) => `
-      <article class="brief-item" data-id="${a.id}">
-        <div class="meta-row">
-          ${getRegionBadge(a)}
-          <span>${timeAgo(a.published_at)}</span>
-        </div>
-        <h4>${escapeHtml(a.headline_ml)}</h4>
-      </article>`
-    )
-    .join("");
+  ensureLoadMoreButton(gridEl, Math.max(0, gridPool.length - rest.length));
 
+  // Right Rail: Numbered Top Picks
   document.getElementById("rightRailList").innerHTML = allArticles
     .slice(0, 12)
     .map(
@@ -495,7 +533,7 @@ function renderAll() {
 
 function wireShareControls(article) {
   const shareUrl = `${window.location.origin}${window.location.pathname}?article=${encodeURIComponent(article.id)}`;
-  const shareTitle = article.headline_ml || article.original_headline || "മലയാളം ലൈവ്";
+  const shareTitle = article.headline_ml || article.original_headline || "News Collective Malayalam";
   const excerpt = getExcerpt(article.summary_ml).slice(0, 150);
   const shareText = `${shareTitle}\n${excerpt}`;
 
@@ -572,12 +610,14 @@ document.getElementById("categoryTabs").addEventListener("click", (e) => {
   document.querySelectorAll(".cat-tab").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
   activeCategory = btn.dataset.cat;
+  gridVisibleCount = INITIAL_GRID_COUNT;
   document.getElementById("mainFeedTitle").textContent = btn.textContent;
   renderAll();
 });
 
 document.getElementById("searchInput").addEventListener("input", (e) => {
   searchQuery = e.target.value.trim().toLowerCase();
+  gridVisibleCount = INITIAL_GRID_COUNT;
   renderAll();
 });
 
