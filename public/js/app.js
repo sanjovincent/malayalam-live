@@ -1,18 +1,95 @@
 const SUPABASE_URL = "https://dnvvwkwezhnppdyxigrx.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Xx5lMW6KuXU2Xgd38VrrMA_7xn2ySRW";
 
-const CACHE_KEY = "ml_live_articles_v2";
+const CACHE_KEY = "ml_live_articles_v3";
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
+const FETCH_LIMIT = 120;
 
 let allArticles = [];
 let activeCategory = "all";
 let searchQuery = "";
 
+const FALLBACK_POOL = {
+  "new-zealand": [
+    "https://images.unsplash.com/photo-1507699622108-4be3abd695ad?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1469521669194-babb45599def?auto=format&fit=crop&w=900&q=75",
+  ],
+  australia: [
+    "https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1523482580672-f109ba8cb9be?auto=format&fit=crop&w=900&q=75",
+  ],
+  india: [
+    "https://images.unsplash.com/photo-1524492412937-b28074a5d7da?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1532375810709-75b1da00537c?auto=format&fit=crop&w=900&q=75",
+  ],
+  politics: [
+    "https://images.unsplash.com/photo-1529107386315-e1a2ed48a620?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1541872703-74c5e44368f9?auto=format&fit=crop&w=900&q=75",
+  ],
+  kerala: [
+    "https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1593693397690-362cb9666fc2?auto=format&fit=crop&w=900&q=75",
+  ],
+  diaspora: [
+    "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=900&q=75",
+  ],
+  sports: [
+    "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=900&q=75",
+  ],
+  cinema: [
+    "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=900&q=75",
+  ],
+  entertainment: [
+    "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=900&q=75",
+  ],
+  technology: [
+    "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=900&q=75",
+  ],
+  jobs: [
+    "https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=900&q=75",
+  ],
+  education: [
+    "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=900&q=75",
+  ],
+  economy: [
+    "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?auto=format&fit=crop&w=900&q=75",
+  ],
+  business: [
+    "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=900&q=75",
+  ],
+  weather: [
+    "https://images.unsplash.com/photo-1534088568595-a066f410bcda?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1501630834273-4b5604d2ee31?auto=format&fit=crop&w=900&q=75",
+  ],
+  health: [
+    "https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=900&q=75",
+  ],
+  world: [
+    "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?auto=format&fit=crop&w=900&q=75",
+  ],
+  default: [
+    "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1495020689067-958852a7765e?auto=format&fit=crop&w=900&q=75",
+    "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?auto=format&fit=crop&w=900&q=75",
+  ],
+};
+
 const FALLBACK_IMAGES = {
-  nz: "https://images.unsplash.com/photo-1507699622108-4be3abd695ad?auto=format&fit=crop&w=900&q=75",
-  au: "https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=900&q=75",
-  sports: "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=900&q=75",
-  default: "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=900&q=75",
+  nz: FALLBACK_POOL["new-zealand"][0],
+  au: FALLBACK_POOL.australia[0],
+  sports: FALLBACK_POOL.sports[0],
+  default: FALLBACK_POOL.default[0],
 };
 
 const CATEGORY_LABELS = {
@@ -87,23 +164,71 @@ function isCleanImageUrl(url) {
     "1x1",
     "spacer",
     "googleusercontent.com/news",
+    "world-business",
+    "default-thumb",
+    "no-image",
   ];
   return lower.startsWith("http") && !bad.some((p) => lower.includes(p));
+}
+
+function pickFromPool(key, seedStr = "") {
+  const pool = FALLBACK_POOL[key] || FALLBACK_POOL.default;
+  let hash = 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash = (hash * 31 + seedStr.charCodeAt(i)) >>> 0;
+  }
+  return pool[hash % pool.length];
 }
 
 function getImage(article) {
   if (isCleanImageUrl(article.image_url)) return article.image_url;
   const primary = getPrimaryCategorySlug(article);
-  if (primary === "sports") return FALLBACK_IMAGES.sports;
+  const seed = String(article.id || article.slug || article.headline_ml || "");
+  if (primary && FALLBACK_POOL[primary]) return pickFromPool(primary, seed);
 
   const src = (article.source_name || "").toLowerCase();
-  if (primary === "new-zealand" || src.includes("rnz") || src.includes("new zealand")) {
-    return FALLBACK_IMAGES.nz;
-  }
-  if (primary === "australia" || src.includes("abc") || src.includes("australia")) {
-    return FALLBACK_IMAGES.au;
-  }
-  return FALLBACK_IMAGES.default;
+  if (src.includes("rnz") || src.includes("new zealand")) return pickFromPool("new-zealand", seed);
+  if (src.includes("abc") || src.includes("australia")) return pickFromPool("australia", seed);
+  return pickFromPool("default", seed);
+}
+
+function getExcerpt(summary = "") {
+  const clean = String(summary).split("പ്രധാന വിവരങ്ങൾ:")[0].replace(/\s+/g, " ").trim();
+  if (clean.length <= 170) return clean;
+  return `${clean.slice(0, 167).trim()}...`;
+}
+
+function buildExplanationHtml(article) {
+  const raw = String(article.summary_ml || "").trim();
+  const [bodyPart, pointsPart] = raw.split("പ്രധാന വിവരങ്ങൾ:");
+  const paragraphs = bodyPart
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const bodyHtml = paragraphs.length
+    ? paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join("")
+    : `<p>${escapeHtml(raw)}</p>`;
+
+  const bullets = (pointsPart || "")
+    .split("\n")
+    .map((line) => line.replace(/^[•\-*]\s*/, "").trim())
+    .filter(Boolean);
+
+  const pointsHtml = bullets.length
+    ? `<div class="explanation-points"><h4>പ്രധാന വിവരങ്ങൾ</h4><ul>${bullets
+        .map((b) => `<li>${escapeHtml(b)}</li>`)
+        .join("")}</ul></div>`
+    : "";
+
+  const primary = getPrimaryCategorySlug(article);
+  const contextLine = `<p class="explanation-meta-note"><strong>ഉറവിടം:</strong> ${escapeHtml(
+    article.source_name || "അജ്ഞാതം"
+  )} • <strong>വിഭാഗം:</strong> ${escapeHtml(
+    (primary && CATEGORY_LABELS[primary]) || "GENERAL"
+  )}</p>`;
+
+  return `${bodyHtml}${pointsHtml}${contextLine}`;
 }
 
 function getRegionBadge(article) {
@@ -185,7 +310,7 @@ async function fetchArticles(force = false) {
       "id,slug,headline_ml,summary_ml,original_url,image_url,source_name,published_at,region_priority,is_breaking,article_categories(news_categories(slug,name_ml))";
     const url = `${SUPABASE_URL}/rest/v1/news_articles?select=${encodeURIComponent(
       select
-    )}&status=eq.published&order=published_at.desc,region_priority.desc&limit=60`;
+    )}&status=eq.published&order=published_at.desc,region_priority.desc&limit=${FETCH_LIMIT}`;
 
     const res = await fetch(url, {
       headers: {
@@ -252,7 +377,7 @@ function renderAll() {
 
   // Ticker
   const breakingList = allArticles.filter((a) => a.is_breaking);
-  const tickerItems = (breakingList.length ? breakingList : allArticles.slice(0, 6))
+  const tickerItems = (breakingList.length ? breakingList : allArticles.slice(0, 10))
     .map((a) => `● ${escapeHtml(a.headline_ml)}`)
     .join("   &nbsp;&nbsp;&nbsp;   ");
   document.getElementById("tickerContent").innerHTML = `${tickerItems}   &nbsp;&nbsp;&nbsp;   ${tickerItems}`;
@@ -261,9 +386,10 @@ function renderAll() {
   const leadEl = document.getElementById("leadStoryContainer");
   if (filtered.length > 0) {
     const lead = filtered[0];
+    const leadFallback = pickFromPool(getPrimaryCategorySlug(lead) || "default", String(lead.id || ""));
     leadEl.innerHTML = `
       <article class="lead-card" data-id="${lead.id}">
-        <img class="lead-img" src="${escapeHtml(getImage(lead))}" alt="${escapeHtml(lead.headline_ml)}" onerror="this.src='${FALLBACK_IMAGES.default}'" />
+        <img class="lead-img" src="${escapeHtml(getImage(lead))}" alt="${escapeHtml(lead.headline_ml)}" onerror="this.onerror=null;this.src='${leadFallback}'" />
         <div class="lead-body">
           <div class="meta-row">
             ${getRegionBadge(lead)}
@@ -271,7 +397,7 @@ function renderAll() {
             <span>• ${timeAgo(lead.published_at)}</span>
           </div>
           <h1 class="lead-title">${escapeHtml(lead.headline_ml)}</h1>
-          <p class="lead-summary">${escapeHtml(lead.summary_ml)}</p>
+          <p class="lead-summary">${escapeHtml(getExcerpt(lead.summary_ml))}</p>
         </div>
       </article>`;
   } else {
@@ -280,22 +406,23 @@ function renderAll() {
 
   // Center Grid
   const gridEl = document.getElementById("mainNewsGrid");
-  const rest = filtered.slice(1, 13);
+  const rest = filtered.slice(1, 45);
   gridEl.innerHTML = rest
-    .map(
-      (a) => `
+    .map((a) => {
+      const cardFallback = pickFromPool(getPrimaryCategorySlug(a) || "default", String(a.id || ""));
+      return `
       <article class="news-card" data-id="${a.id}">
-        <img loading="lazy" src="${escapeHtml(getImage(a))}" alt="${escapeHtml(a.headline_ml)}" onerror="this.src='${FALLBACK_IMAGES.default}'" />
+        <img loading="lazy" src="${escapeHtml(getImage(a))}" alt="${escapeHtml(a.headline_ml)}" onerror="this.onerror=null;this.src='${cardFallback}'" />
         <div class="news-card-body">
           <div class="meta-row">
             ${getRegionBadge(a)}
             <span>${timeAgo(a.published_at)}</span>
           </div>
           <h3>${escapeHtml(a.headline_ml)}</h3>
-          <p>${escapeHtml(a.summary_ml)}</p>
+          <p>${escapeHtml(getExcerpt(a.summary_ml))}</p>
         </div>
-      </article>`
-    )
+      </article>`;
+    })
     .join("");
 
   // Left Rail: NZ / AU Briefs
@@ -304,8 +431,8 @@ function renderAll() {
       const slugs = getCategorySlugs(a);
       return slugs.includes("new-zealand") || slugs.includes("australia") || (a.region_priority || 1) === 3;
     })
-    .slice(0, 7);
-  document.getElementById("leftRailList").innerHTML = (nzAu.length ? nzAu : allArticles.slice(0, 7))
+    .slice(0, 10);
+  document.getElementById("leftRailList").innerHTML = (nzAu.length ? nzAu : allArticles.slice(0, 10))
     .map(
       (a) => `
       <article class="brief-item" data-id="${a.id}">
@@ -320,7 +447,7 @@ function renderAll() {
 
   // Right Rail: Numbered Top Headlines
   document.getElementById("rightRailList").innerHTML = allArticles
-    .slice(0, 8)
+    .slice(0, 12)
     .map(
       (a, i) => `
       <article class="numbered-item" data-id="${a.id}">
@@ -334,8 +461,8 @@ function renderAll() {
 function wireShareControls(article) {
   const shareUrl = `${window.location.origin}${window.location.pathname}?article=${encodeURIComponent(article.id)}`;
   const shareTitle = article.headline_ml || article.original_headline || "മലയാളം ലൈവ്";
-  const excerpt = (article.summary_ml || "").replace(/\s+/g, " ").slice(0, 150);
-  const shareText = `${shareTitle}\n${excerpt}${excerpt ? "..." : ""}`;
+  const excerpt = getExcerpt(article.summary_ml).slice(0, 150);
+  const shareText = `${shareTitle}\n${excerpt}`;
 
   const waBtn = document.getElementById("shareWhatsappBtn");
   const fbBtn = document.getElementById("shareFacebookBtn");
@@ -373,14 +500,17 @@ function openModal(articleId) {
   const article = allArticles.find((a) => String(a.id) === String(articleId));
   if (!article) return;
 
+  const modalFallback = pickFromPool(getPrimaryCategorySlug(article) || "default", String(article.id || ""));
   document.getElementById("modalImageWrap").innerHTML = `<img src="${escapeHtml(
     getImage(article)
-  )}" alt="${escapeHtml(article.headline_ml)}" onerror="this.src='${FALLBACK_IMAGES.default}'" />`;
+  )}" alt="${escapeHtml(article.headline_ml)}" onerror="this.onerror=null;this.src='${modalFallback}'" />`;
   document.getElementById("modalMeta").innerHTML = `${getRegionBadge(article)} <span>${escapeHtml(
     article.source_name || ""
   )}</span> • <span>${timeAgo(article.published_at)}</span>`;
   document.getElementById("modalHeadline").textContent = article.headline_ml || "";
-  document.getElementById("modalSummary").textContent = article.summary_ml || "";
+
+  const summaryEl = document.getElementById("modalSummary");
+  summaryEl.innerHTML = `<div class="explanation-label">വിശദീകരണം</div>${buildExplanationHtml(article)}`;
 
   const sourceLink = document.getElementById("modalSourceLink");
   sourceLink.href = article.original_url || "#";
