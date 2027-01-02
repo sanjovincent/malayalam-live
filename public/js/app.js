@@ -1,7 +1,7 @@
 const SUPABASE_URL = "https://dnvvwkwezhnppdyxigrx.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Xx5lMW6KuXU2Xgd38VrrMA_7xn2ySRW";
 
-const CACHE_KEY = "ml_live_articles_v1";
+const CACHE_KEY = "ml_live_articles_v2";
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 
 let allArticles = [];
@@ -11,25 +11,113 @@ let searchQuery = "";
 const FALLBACK_IMAGES = {
   nz: "https://images.unsplash.com/photo-1507699622108-4be3abd695ad?auto=format&fit=crop&w=900&q=75",
   au: "https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=900&q=75",
+  sports: "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=900&q=75",
   default: "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=900&q=75",
 };
+
+const CATEGORY_LABELS = {
+  "new-zealand": "NEW ZEALAND",
+  australia: "AUSTRALIA",
+  kerala: "KERALA",
+  india: "INDIA",
+  world: "WORLD",
+  diaspora: "DIASPORA",
+  sports: "SPORTS",
+  cinema: "CINEMA",
+  entertainment: "ENTERTAINMENT",
+  jobs: "JOBS",
+  education: "EDUCATION",
+  technology: "TECH",
+  politics: "POLITICS",
+  economy: "ECONOMY",
+  business: "BUSINESS",
+  weather: "WEATHER",
+  health: "HEALTH",
+  gulf: "GULF",
+  religion: "RELIGION",
+  "top-stories": "TOP STORIES",
+};
+
+function getCategorySlugs(article) {
+  return (article.article_categories || [])
+    .map((ac) => ac?.news_categories?.slug)
+    .filter(Boolean)
+    .map((s) => String(s).toLowerCase());
+}
+
+function getPrimaryCategorySlug(article) {
+  const slugs = getCategorySlugs(article);
+  const preferredOrder = [
+    "sports",
+    "cinema",
+    "entertainment",
+    "technology",
+    "jobs",
+    "education",
+    "weather",
+    "health",
+    "economy",
+    "business",
+    "politics",
+    "new-zealand",
+    "australia",
+    "kerala",
+    "diaspora",
+    "india",
+    "gulf",
+    "religion",
+    "world",
+    "top-stories",
+  ];
+  for (const slug of preferredOrder) {
+    if (slugs.includes(slug)) return slug;
+  }
+  return null;
+}
 
 function isCleanImageUrl(url) {
   if (!url || typeof url !== "string") return false;
   const lower = url.toLowerCase();
-  const bad = ["logo", "icon", "avatar", "placeholder", "pixel", "1x1", "spacer", "googleusercontent.com/news"];
+  const bad = [
+    "logo",
+    "icon",
+    "avatar",
+    "placeholder",
+    "pixel",
+    "1x1",
+    "spacer",
+    "googleusercontent.com/news",
+  ];
   return lower.startsWith("http") && !bad.some((p) => lower.includes(p));
 }
 
 function getImage(article) {
   if (isCleanImageUrl(article.image_url)) return article.image_url;
+  const primary = getPrimaryCategorySlug(article);
+  if (primary === "sports") return FALLBACK_IMAGES.sports;
+
   const src = (article.source_name || "").toLowerCase();
-  if (src.includes("rnz") || src.includes("new zealand")) return FALLBACK_IMAGES.nz;
-  if (src.includes("abc") || src.includes("australia")) return FALLBACK_IMAGES.au;
+  if (primary === "new-zealand" || src.includes("rnz") || src.includes("new zealand")) {
+    return FALLBACK_IMAGES.nz;
+  }
+  if (primary === "australia" || src.includes("abc") || src.includes("australia")) {
+    return FALLBACK_IMAGES.au;
+  }
   return FALLBACK_IMAGES.default;
 }
 
 function getRegionBadge(article) {
+  const primary = getPrimaryCategorySlug(article);
+  if (primary && CATEGORY_LABELS[primary]) {
+    const cssClass =
+      primary === "kerala" || primary === "diaspora"
+        ? "region-pill kerala"
+        : primary === "new-zealand" || primary === "australia"
+          ? "region-pill"
+          : "region-pill world";
+    return `<span class="${cssClass}">${CATEGORY_LABELS[primary]}</span>`;
+  }
+
   const p = article.region_priority || 1;
   if (p === 3) {
     const src = (article.source_name || "").toLowerCase();
@@ -72,7 +160,9 @@ function formatDateHeader() {
 function checkSharedArticleFromUrl() {
   const sharedId = new URLSearchParams(window.location.search).get("article");
   if (!sharedId) return;
-  const match = allArticles.find((a) => String(a.id) === String(sharedId) || String(a.slug) === String(sharedId));
+  const match = allArticles.find(
+    (a) => String(a.id) === String(sharedId) || String(a.slug) === String(sharedId)
+  );
   if (match) openModal(match.id);
 }
 
@@ -95,12 +185,13 @@ async function fetchArticles(force = false) {
       "id,slug,headline_ml,summary_ml,original_url,image_url,source_name,published_at,region_priority,is_breaking,article_categories(news_categories(slug,name_ml))";
     const url = `${SUPABASE_URL}/rest/v1/news_articles?select=${encodeURIComponent(
       select
-    )}&status=eq.published&order=region_priority.desc,published_at.desc&limit=60`;
+    )}&status=eq.published&order=published_at.desc,region_priority.desc&limit=60`;
 
     const res = await fetch(url, {
       headers: {
         apikey: SUPABASE_ANON_KEY,
         Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Cache-Control": "no-cache",
       },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -134,9 +225,7 @@ function getFilteredArticles() {
     if (!matchesSearch) return false;
     if (activeCategory === "all") return true;
 
-    const slugs = (a.article_categories || [])
-      .map((ac) => ac.news_categories?.slug)
-      .filter(Boolean);
+    const slugs = getCategorySlugs(a);
     const src = (a.source_name || "").toLowerCase();
 
     if (activeCategory === "new-zealand") {
@@ -146,13 +235,13 @@ function getFilteredArticles() {
       return slugs.includes("australia") || src.includes("abc");
     }
     if (activeCategory === "kerala") {
-      return slugs.includes("kerala") || a.region_priority === 2 || src.includes("mathrubhumi") || src.includes("oneindia") || src.includes("manorama") || src.includes("asianet");
+      return slugs.includes("kerala");
     }
     if (activeCategory === "jobs") {
       return slugs.includes("jobs") || src.includes("career") || src.includes("jobs");
     }
     if (activeCategory === "cinema") {
-      return slugs.includes("cinema") || slugs.includes("entertainment") || src.includes("cinema") || src.includes("filmibeat");
+      return slugs.includes("cinema") || slugs.includes("entertainment");
     }
     return slugs.includes(activeCategory);
   });
@@ -210,7 +299,12 @@ function renderAll() {
     .join("");
 
   // Left Rail: NZ / AU Briefs
-  const nzAu = allArticles.filter((a) => (a.region_priority || 1) === 3).slice(0, 7);
+  const nzAu = allArticles
+    .filter((a) => {
+      const slugs = getCategorySlugs(a);
+      return slugs.includes("new-zealand") || slugs.includes("australia") || (a.region_priority || 1) === 3;
+    })
+    .slice(0, 7);
   document.getElementById("leftRailList").innerHTML = (nzAu.length ? nzAu : allArticles.slice(0, 7))
     .map(
       (a) => `
