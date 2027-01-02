@@ -83,12 +83,6 @@ body {
   align-items: center;
 }
 
-.brand-logo-img {
-  height: 48px;
-  width: auto;
-  display: block;
-}
-
 .brand-fallback {
   display: flex;
   align-items: center;
@@ -371,6 +365,15 @@ body {
   color: var(--brand-red);
 }
 
+.empty-state {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 /* Badges & Meta */
 .meta-row {
   display: flex;
@@ -463,6 +466,28 @@ body {
   color: var(--muted);
 }
 
+.load-more-wrap {
+  margin-top: 22px;
+  text-align: center;
+}
+
+.btn-load-more {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--brand-dark);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 22px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.btn-load-more:hover {
+  border-color: var(--brand-red);
+  color: var(--brand-red);
+}
+
 /* Right Rail: Numbered Top Picks */
 .rail-box {
   background: var(--surface);
@@ -527,6 +552,10 @@ body {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.footer-copy {
+  margin: 0;
 }
 
 .footer-brand strong {
