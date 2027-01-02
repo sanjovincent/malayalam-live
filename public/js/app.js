@@ -1,7 +1,7 @@
 const SUPABASE_URL = "https://dnvvwkwezhnppdyxigrx.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Xx5lMW6KuXU2Xgd38VrrMA_7xn2ySRW";
 
-const CACHE_KEY = "ml_live_articles_v6";
+const CACHE_KEY = "ml_live_articles_v7";
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const FETCH_LIMIT = 120;
 const INITIAL_GRID_COUNT = 24;
@@ -146,6 +146,47 @@ function getPrimaryCategorySlug(article) {
     if (slugs.includes(slug)) return slug;
   }
   return null;
+}
+
+function getRegionRank(article) {
+  const slugs = getCategorySlugs(article);
+  const src = (article.source_name || "").toLowerCase();
+
+  if (slugs.includes("new-zealand") || src.includes("rnz") || src.includes("new zealand")) {
+    return 0; // 1st: New Zealand
+  }
+  if (slugs.includes("australia") || src.includes("abc") || src.includes("australia")) {
+    return 1; // 2nd: Australia
+  }
+  if (
+    slugs.includes("kerala") ||
+    slugs.includes("diaspora") ||
+    src.includes("manorama") ||
+    src.includes("mathrubhumi")
+  ) {
+    return 2; // 3rd: Kerala / Diaspora
+  }
+  if (
+    slugs.includes("india") ||
+    slugs.includes("politics") ||
+    slugs.includes("business") ||
+    slugs.includes("economy")
+  ) {
+    return 3; // 4th: India & core public affairs
+  }
+  return 4; // 5th: Sports, Cinema, Tech, World
+}
+
+function sortArticlesByPriority(list) {
+  return [...(list || [])].sort((a, b) => {
+    const rankDiff = getRegionRank(a) - getRegionRank(b);
+    if (rankDiff !== 0) return rankDiff;
+
+    const prioDiff = (b.region_priority || 1) - (a.region_priority || 1);
+    if (prioDiff !== 0) return prioDiff;
+
+    return new Date(b.published_at || 0).getTime() - new Date(a.published_at || 0).getTime();
+  });
 }
 
 function isCleanImageUrl(url) {
@@ -451,18 +492,24 @@ function ensureLoadMoreButton(gridEl, remainingCount) {
 }
 
 function renderAll() {
-  const filtered = dedupeArticles(getFilteredArticles());
+  const deduped = dedupeArticles(getFilteredArticles());
   const isHomeAll = activeCategory === "all" && !searchQuery;
+  const filtered = isHomeAll ? sortArticlesByPriority(deduped) : deduped;
+  const prioritizedAll = sortArticlesByPriority(allArticles);
 
   const tickerEl = document.getElementById("tickerContent");
   if (tickerEl) {
-    const breakingList = allArticles.filter((a) => a.is_breaking);
-    const tickerItems = (breakingList.length ? breakingList : allArticles.slice(0, 10))
+    const breakingList = prioritizedAll.filter((a) => a.is_breaking);
+    const tickerSource = breakingList.length ? breakingList : prioritizedAll.slice(0, 10);
+    const tickerItems = tickerSource
       .map((a) => `● ${escapeHtml(a.headline_ml)}`)
       .join("   &nbsp;&nbsp;&nbsp;   ");
     tickerEl.innerHTML = tickerItems
       ? `${tickerItems}   &nbsp;&nbsp;&nbsp;   ${tickerItems}`
       : "വാർത്തകൾ ലഭ്യമല്ല.";
+
+    const seconds = Math.max(90, Math.min(260, Math.round(tickerItems.length * 0.22)));
+    tickerEl.style.animationDuration = `${seconds}s`;
   }
 
   const leadEl = document.getElementById("leadStoryContainer");
@@ -490,7 +537,7 @@ function renderAll() {
 
   const leftRailEl = document.getElementById("leftRailList");
   if (leftRailEl) {
-    const briefsSource = isHomeAll ? filtered.slice(1, 5) : allArticles.slice(0, 4);
+    const briefsSource = isHomeAll ? filtered.slice(1, 5) : prioritizedAll.slice(0, 4);
     leftRailEl.innerHTML = briefsSource
       .map((a) => {
         const thumbFallback = pickFromPool(getPrimaryCategorySlug(a) || "default", String(a.id || ""));
@@ -538,7 +585,7 @@ function renderAll() {
 
   const rightRailEl = document.getElementById("rightRailList");
   if (rightRailEl) {
-    rightRailEl.innerHTML = allArticles
+    rightRailEl.innerHTML = prioritizedAll
       .slice(0, 12)
       .map(
         (a, i) => `
