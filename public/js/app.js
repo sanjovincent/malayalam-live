@@ -545,7 +545,7 @@ function openModal(articleId) {
   document.getElementById("modalHeadline").textContent = article.headline_ml || "";
 
   const summaryEl = document.getElementById("modalSummary");
-  summaryEl.innerHTML = `<div class="explanation-label">വിശദീകരണം</div>${buildExplanationHtml(article)}`;
+  summaryEl.innerHTML = buildExplanationHtml(article);
 
   const sourceLink = document.getElementById("modalSourceLink");
   sourceLink.href = article.original_url || "#";
