@@ -7,6 +7,29 @@ const SUPABASE_URL =
 const SUPABASE_SERVICE_ROLE_KEY =
   Deno.env.get("ML_SERVICE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
+const ALLOWED_SLUGS = [
+  "top-stories",
+  "new-zealand",
+  "australia",
+  "diaspora",
+  "kerala",
+  "india",
+  "world",
+  "jobs",
+  "education",
+  "weather",
+  "economy",
+  "business",
+  "politics",
+  "technology",
+  "health",
+  "sports",
+  "cinema",
+  "entertainment",
+  "gulf",
+  "religion",
+];
+
 const SYSTEM_PROMPT = `You are a senior Malayalam news editor for "Malayalam Live", a digital newspaper primarily serving Malayali readers in New Zealand and Australia.
 
 STRICT EDITORIAL RULES:
@@ -17,18 +40,30 @@ STRICT EDITORIAL RULES:
 5. Include 2 to 3 short key_points_ml takeaways (only facts from the source).
 6. For New Zealand & Australia stories, clearly highlight practical impact on residents/migrants (visas, immigration, jobs, cost of living, housing, education, weather alerts, public transport, flights to India/Kerala) ONLY when mentioned in the source.
 7. Keep official NZ/AU abbreviations clear on first mention (e.g., INZ, PR, AEWV, RBNZ, RBA, ATO, Medicare).
-8. Assign 1 to 3 category slugs from:
-   top-stories, new-zealand, australia, diaspora, kerala, india, world, jobs, education, weather, economy, business, politics, technology, health, sports, cinema, entertainment, gulf, religion.
-9. Set "region_priority":
-   - 3 if the story is primarily about New Zealand or Australia.
-   - 2 if the story is about Indian diaspora, Kerala, or major India news.
-   - 1 for all other global news.
-10. Set "needs_review": true if the story involves unverified claims, sensitive legal/communal allegations, or missing key facts.
-11. Return strictly valid JSON matching:
+
+STRICT CONTENT-BASED CLASSIFICATION (DO NOT DEFAULT TO KERALA):
+8. Classify SOLELY by the core subject of the article—NEVER because the article is written in Malayalam or features an Indian/Malayali athlete or actor.
+9. Set "primary_category" to the SINGLE best slug from:
+   ${ALLOWED_SLUGS.join(", ")}.
+   - Cricket, football, tennis, Olympics, athletes, matches, records, tournaments -> MUST be "sports" (NEVER add "kerala" or "diaspora").
+   - Movies, actors, directors, trailers, reviews, OTT, box office -> "cinema" (or "entertainment").
+   - Phones, apps, AI, gadgets, software, science -> "technology".
+   - Jobs, vacancies, PSC, exams, recruitment, visas/work permits -> "jobs".
+   - Weather alerts, rain, heatwaves, cyclones -> "weather".
+   - Use "kerala" ONLY when the event itself is about Kerala state politics, governance, crime, civic life, or local incidents in Kerala.
+   - Use "india" ONLY for national Indian politics, government policy, or events not specific to a single topic above.
+10. Set "categories" to an array containing "primary_category" first, plus at most 1 genuinely relevant secondary slug (never add "kerala" or "india" as filler).
+11. Set "region_priority":
+   - 3 ONLY if the story is primarily about New Zealand or Australia.
+   - 2 ONLY if the story is primarily about Kerala state affairs, diaspora life, or major national India policy/news.
+   - 1 for general topic stories (sports, cinema, tech, entertainment) and all other global news.
+12. Set "needs_review": true if the story involves unverified claims, sensitive legal/communal allegations, or missing key facts.
+13. Return strictly valid JSON matching:
 {
   "headline_ml": "string",
   "summary_ml": "string",
   "key_points_ml": ["string"],
+  "primary_category": "slug",
   "categories": ["slug"],
   "region_priority": 1 | 2 | 3,
   "locations": ["string"],
@@ -46,6 +81,29 @@ function formatFullSummary(summaryMl: string, keyPoints?: string[]): string {
   if (!points.length) return cleanSummary;
   const bullets = points.map((p) => `• ${p}`).join("\n");
   return `${cleanSummary}\n\nപ്രധാന വിവരങ്ങൾ:\n${bullets}`;
+}
+
+function normalizeCategories(primary?: string, list?: unknown): string[] {
+  const raw: string[] = [];
+  if (typeof primary === "string" && primary.trim()) {
+    raw.push(primary.trim().toLowerCase());
+  }
+  if (Array.isArray(list)) {
+    for (const item of list) {
+      if (typeof item === "string" && item.trim()) {
+        raw.push(item.trim().toLowerCase());
+      }
+    }
+  }
+  const unique = [...new Set(raw)].filter((s) => ALLOWED_SLUGS.includes(s));
+  if (!unique.length) return ["world"];
+
+  // Prevent sports/cinema/tech/entertainment stories from polluting "kerala" or "diaspora"
+  const topicOnly = new Set(["sports", "cinema", "entertainment", "technology"]);
+  if (topicOnly.has(unique[0])) {
+    return [unique[0]];
+  }
+  return unique.slice(0, 2);
 }
 
 serve(async (req) => {
@@ -96,7 +154,7 @@ serve(async (req) => {
           ],
           generationConfig: {
             responseMimeType: "application/json",
-            temperature: 0.25,
+            temperature: 0.15,
             maxOutputTokens: 1400,
           },
         }),
@@ -124,6 +182,10 @@ serve(async (req) => {
       parsed.summary_ml,
       parsed.key_points_ml
     );
+    const finalCategories = normalizeCategories(
+      parsed.primary_category,
+      parsed.categories
+    );
 
     // 4. Insert article into news_articles
     const { data: article, error: insertError } = await supabase
@@ -150,14 +212,15 @@ serve(async (req) => {
 
     if (insertError) throw insertError;
 
-    // 5. Link categories
-    if (parsed.categories?.length) {
+    // 5. Link categories cleanly
+    if (finalCategories.length) {
       const { data: cats } = await supabase
         .from("news_categories")
         .select("id, slug")
-        .in("slug", parsed.categories);
+        .in("slug", finalCategories);
 
       if (cats?.length) {
+        await supabase.from("article_categories").delete().eq("article_id", article.id);
         await supabase.from("article_categories").insert(
           cats.map((c) => ({ article_id: article.id, category_id: c.id }))
         );
@@ -182,9 +245,10 @@ serve(async (req) => {
       status: parsed.needs_review ? "flagged" : "success",
     });
 
-    return new Response(JSON.stringify({ success: true, article }), {
-      headers: { "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({ success: true, article, categories: finalCategories }),
+      { headers: { "Content-Type": "application/json" } }
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return new Response(JSON.stringify({ error: msg }), {
