@@ -226,20 +226,25 @@
         flex: 1;
       }
 
-      .ticker-track {
-        white-space: nowrap;
-        display: inline-block;
-        animation: tickerScroll 48s linear infinite;
-      }
+.ticker-track {
+  white-space: nowrap;
+  display: inline-block;
+  padding-right: 48px;
+  animation: tickerScroll 140s linear infinite;
+}
 
-      @keyframes tickerScroll {
-        0% {
-          transform: translateX(0);
-        }
-        100% {
-          transform: translateX(-50%);
-        }
-      }
+.ticker-bar:hover .ticker-track {
+  animation-play-state: paused;
+}
+
+@keyframes tickerScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
 
       .page-main {
         padding-top: 22px;
