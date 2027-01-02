@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
+const PEXELS_API_KEY = Deno.env.get("PEXELS_API_KEY") || "";
 const SUPABASE_URL =
   Deno.env.get("ML_SUPABASE_URL") || Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY =
@@ -36,7 +37,11 @@ STRICT EDITORIAL RULES:
 1. Never invent facts, numbers, quotes, or dates. Maintain neutral journalism. Only use facts present in the provided headline and details.
 2. Preserve allegations as allegations ("ആരോപിച്ചു", "പറയപ്പെടുന്നു", etc.).
 3. Write an original, clear Malayalam headline (max 15 words) that readers immediately understand.
-4. Write a detailed, factual Malayalam report of 180 to 300 words divided into 3–4 short paragraphs (what happened, who is involved, key figures/context, and why it matters). Avoid overly stiff textbook Malayalam.
+4. Write "summary_ml" as a clear Malayalam EXPLANATION (180 to 300 words) in 3–4 short paragraphs separated by blank lines:
+   - What happened (direct facts).
+   - Background / context needed to understand why it happened.
+   - Why it matters / practical impact (especially for NZ/AU Malayali readers when relevant).
+   Avoid overly stiff textbook Malayalam.
 5. Include 2 to 3 short key_points_ml takeaways (only facts from the source).
 6. For New Zealand & Australia stories, clearly highlight practical impact on residents/migrants (visas, immigration, jobs, cost of living, housing, education, weather alerts, public transport, flights to India/Kerala) ONLY when mentioned in the source.
 7. Keep official NZ/AU abbreviations clear on first mention (e.g., INZ, PR, AEWV, RBNZ, RBA, ATO, Medicare).
@@ -58,11 +63,13 @@ STRICT CONTENT-BASED CLASSIFICATION (DO NOT DEFAULT TO KERALA):
    - 2 ONLY if the story is primarily about Kerala state affairs, diaspora life, or major national India policy/news.
    - 1 for general topic stories (sports, cinema, tech, entertainment) and all other global news.
 12. Set "needs_review": true if the story involves unverified claims, sensitive legal/communal allegations, or missing key facts.
-13. Return strictly valid JSON matching:
+13. Include "image_query": 2-4 simple English photo search words describing the visual scene (e.g., "cricket stadium match", "auckland harbour ferry", "parliament chamber").
+14. Return strictly valid JSON matching:
 {
   "headline_ml": "string",
   "summary_ml": "string",
   "key_points_ml": ["string"],
+  "image_query": "string",
   "primary_category": "slug",
   "categories": ["slug"],
   "region_priority": 1 | 2 | 3,
@@ -72,6 +79,77 @@ STRICT CONTENT-BASED CLASSIFICATION (DO NOT DEFAULT TO KERALA):
   "is_breaking": boolean,
   "needs_review": boolean
 }`;
+
+function extractWords(text?: string): Set<string> {
+  const cleaned = (text || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  return new Set(cleaned.split(/\s+/).filter((w) => w.length >= 3));
+}
+
+function isNearDuplicateHeadline(
+  incomingHeadline: string,
+  rows: Array<{ original_headline?: string | null; headline_ml?: string | null }>
+): boolean {
+  const incoming = extractWords(incomingHeadline);
+  if (incoming.size < 3) return false;
+
+  for (const row of rows) {
+    const existing = extractWords(`${row.original_headline || ""} ${row.headline_ml || ""}`);
+    if (!existing.size) continue;
+    let shared = 0;
+    for (const w of incoming) {
+      if (existing.has(w)) shared++;
+    }
+    const smaller = Math.min(incoming.size, existing.size);
+    if (shared >= 3 && shared / smaller >= 0.55) return true;
+  }
+  return false;
+}
+
+function isCleanImageUrl(url?: string | null): boolean {
+  if (!url || typeof url !== "string") return false;
+  const lower = url.toLowerCase();
+  const bad = [
+    "logo",
+    "icon",
+    "avatar",
+    "placeholder",
+    "pixel",
+    "1x1",
+    "spacer",
+    "googleusercontent.com/news",
+    "world-business",
+    "default-thumb",
+    "no-image",
+  ];
+  return lower.startsWith("http") && !bad.some((p) => lower.includes(p));
+}
+
+async function fetchStockImage(query?: string): Promise<string | null> {
+  const cleanQuery = (query || "").trim();
+  if (!PEXELS_API_KEY || !cleanQuery) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(
+      `https://api.pexels.com/v1/search?query=${encodeURIComponent(
+        cleanQuery
+      )}&per_page=1&orientation=landscape`,
+      {
+        headers: { Authorization: PEXELS_API_KEY },
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.photos?.[0]?.src?.large || null;
+  } catch {
+    return null;
+  }
+}
 
 function formatFullSummary(summaryMl: string, keyPoints?: string[]): string {
   const cleanSummary = (summaryMl || "").trim();
@@ -134,6 +212,22 @@ serve(async (req) => {
       );
     }
 
+    // 1b. Cross-source near-duplicate headline check (last 24h)
+    const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: recentRows } = await supabase
+      .from("news_articles")
+      .select("original_headline, headline_ml")
+      .gte("created_at", sinceIso)
+      .order("created_at", { ascending: false })
+      .limit(120);
+
+    if (recentRows?.length && isNearDuplicateHeadline(original_headline, recentRows)) {
+      return new Response(
+        JSON.stringify({ skipped: true, reason: "cross_source_duplicate" }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
     // 2. Call Google Gemini API
     const aiRes = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
@@ -170,6 +264,11 @@ serve(async (req) => {
     const parsed = JSON.parse(rawText);
     const tokens = aiData.usageMetadata?.totalTokenCount ?? 0;
 
+    // 2b. Optional stock image lookup when RSS provides no clean image
+    const resolvedImageUrl = isCleanImageUrl(image_url)
+      ? image_url
+      : (await fetchStockImage(parsed.image_query)) || image_url || null;
+
     // 3. Generate SEO-friendly slug
     const slug = `${Date.now().toString(36)}-${(original_headline || "news")
       .toLowerCase()
@@ -196,7 +295,7 @@ serve(async (req) => {
         summary_ml: combinedSummary,
         original_headline,
         original_url,
-        image_url,
+        image_url: resolvedImageUrl,
         source_id,
         source_name,
         published_at: published_at || new Date().toISOString(),
