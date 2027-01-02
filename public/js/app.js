@@ -1,7 +1,7 @@
 const SUPABASE_URL = "https://dnvvwkwezhnppdyxigrx.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Xx5lMW6KuXU2Xgd38VrrMA_7xn2ySRW";
 
-const CACHE_KEY = "ml_live_articles_v5";
+const CACHE_KEY = "ml_live_articles_v6";
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const FETCH_LIMIT = 120;
 const INITIAL_GRID_COUNT = 24;
@@ -328,6 +328,24 @@ function checkSharedArticleFromUrl() {
   if (match) openModal(match.id);
 }
 
+async function querySupabaseArticles(includeOriginalHeadline = true) {
+  const cols = includeOriginalHeadline
+    ? "id,slug,headline_ml,original_headline,summary_ml,original_url,image_url,source_name,published_at,region_priority,is_breaking,article_categories(news_categories(slug,name_ml))"
+    : "id,slug,headline_ml,summary_ml,original_url,image_url,source_name,published_at,region_priority,is_breaking,article_categories(news_categories(slug,name_ml))";
+
+  const url = `${SUPABASE_URL}/rest/v1/news_articles?select=${encodeURIComponent(
+    cols
+  )}&status=eq.published&order=published_at.desc,region_priority.desc&limit=${FETCH_LIMIT}`;
+
+  return fetch(url, {
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      "Cache-Control": "no-cache",
+    },
+  });
+}
+
 async function fetchArticles(force = false) {
   if (!force) {
     try {
@@ -342,19 +360,10 @@ async function fetchArticles(force = false) {
   }
 
   try {
-    const select =
-      "id,slug,headline_ml,original_headline,summary_ml,original_url,image_url,source_name,published_at,region_priority,is_breaking,article_categories(news_categories(slug,name_ml))";
-    const url = `${SUPABASE_URL}/rest/v1/news_articles?select=${encodeURIComponent(
-      select
-    )}&status=eq.published&order=published_at.desc,region_priority.desc&limit=${FETCH_LIMIT}`;
-
-    const res = await fetch(url, {
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        "Cache-Control": "no-cache",
-      },
-    });
+    let res = await querySupabaseArticles(true);
+    if (!res.ok && res.status === 400) {
+      res = await querySupabaseArticles(false);
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
@@ -368,9 +377,10 @@ async function fetchArticles(force = false) {
     checkSharedArticleFromUrl();
   } catch (err) {
     console.error("Failed to fetch articles:", err);
-    if (!allArticles.length) {
-      document.getElementById("leadStoryContainer").innerHTML =
-        `<div class="brief-item">വാർത്തകൾ ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല. <code>SUPABASE_ANON_KEY</code> പരിശോധിക്കുക.</div>`;
+    const leadEl = document.getElementById("leadStoryContainer");
+    if (leadEl && !allArticles.length) {
+      leadEl.innerHTML =
+        `<div class="empty-state">വാർത്തകൾ ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല. <code>SUPABASE_ANON_KEY</code> പരിശോധിക്കുക.</div>`;
     }
   }
 }
@@ -409,14 +419,14 @@ function getFilteredArticles() {
 }
 
 function ensureLoadMoreButton(gridEl, remainingCount) {
-  const parent = gridEl.parentElement;
+  const parent = gridEl?.parentElement;
   if (!parent) return;
 
   let wrap = document.getElementById("loadMoreWrap");
   if (!wrap) {
     wrap = document.createElement("div");
     wrap.id = "loadMoreWrap";
-    wrap.style.cssText = "margin-top: 20px; text-align: center;";
+    wrap.className = "load-more-wrap";
     parent.appendChild(wrap);
   }
 
@@ -426,7 +436,7 @@ function ensureLoadMoreButton(gridEl, remainingCount) {
   }
 
   wrap.innerHTML = `
-    <button id="loadMoreBtn" class="utility-btn" type="button" style="padding: 10px 20px; font-size: 13px;">
+    <button id="loadMoreBtn" class="btn-load-more" type="button">
       കൂടുതൽ വാർത്തകൾ കാണുക (${remainingCount} ബാക്കി)
     </button>
   `;
@@ -444,91 +454,101 @@ function renderAll() {
   const filtered = dedupeArticles(getFilteredArticles());
   const isHomeAll = activeCategory === "all" && !searchQuery;
 
-  // Ticker
-  const breakingList = allArticles.filter((a) => a.is_breaking);
-  const tickerItems = (breakingList.length ? breakingList : allArticles.slice(0, 10))
-    .map((a) => `● ${escapeHtml(a.headline_ml)}`)
-    .join("   &nbsp;&nbsp;&nbsp;   ");
-  document.getElementById("tickerContent").innerHTML = `${tickerItems}   &nbsp;&nbsp;&nbsp;   ${tickerItems}`;
-
-  // Hero Lead
-  const leadEl = document.getElementById("leadStoryContainer");
-  if (filtered.length > 0) {
-    const lead = filtered[0];
-    const leadFallback = pickFromPool(getPrimaryCategorySlug(lead) || "default", String(lead.id || ""));
-    leadEl.innerHTML = `
-      <article class="lead-card" data-id="${lead.id}">
-        <img class="lead-img" src="${escapeHtml(getImage(lead))}" alt="${escapeHtml(lead.headline_ml)}" onerror="this.onerror=null;this.src='${leadFallback}'" />
-        <div class="lead-body">
-          <div class="meta-row">
-            ${getRegionBadge(lead)}
-            <span>${escapeHtml(lead.source_name || "")}</span>
-            <span>• ${timeAgo(lead.published_at)}</span>
-          </div>
-          <h1 class="lead-title">${escapeHtml(lead.headline_ml)}</h1>
-          <p class="lead-summary">${escapeHtml(getExcerpt(lead.summary_ml))}</p>
-        </div>
-      </article>`;
-  } else {
-    leadEl.innerHTML = `<div class="brief-item">ഈ വിഭാഗത്തിൽ നിലവിൽ വാർത്തകൾ ഇല്ല.</div>`;
+  const tickerEl = document.getElementById("tickerContent");
+  if (tickerEl) {
+    const breakingList = allArticles.filter((a) => a.is_breaking);
+    const tickerItems = (breakingList.length ? breakingList : allArticles.slice(0, 10))
+      .map((a) => `● ${escapeHtml(a.headline_ml)}`)
+      .join("   &nbsp;&nbsp;&nbsp;   ");
+    tickerEl.innerHTML = tickerItems
+      ? `${tickerItems}   &nbsp;&nbsp;&nbsp;   ${tickerItems}`
+      : "വാർത്തകൾ ലഭ്യമല്ല.";
   }
 
-  // Hero Side Rail: Thumbnail Briefs (latest 4 items next to hero on Home)
-  const briefsSource = isHomeAll ? filtered.slice(1, 5) : allArticles.slice(0, 4);
-  document.getElementById("leftRailList").innerHTML = briefsSource
-    .map((a) => {
-      const thumbFallback = pickFromPool(getPrimaryCategorySlug(a) || "default", String(a.id || ""));
-      return `
-      <article class="brief-item" data-id="${a.id}">
-        <img class="brief-thumb" loading="lazy" src="${escapeHtml(getImage(a))}" alt="${escapeHtml(a.headline_ml)}" onerror="this.onerror=null;this.src='${thumbFallback}'" />
-        <div>
-          <h4>${escapeHtml(a.headline_ml)}</h4>
-          <div class="meta-row">
-            ${getRegionBadge(a)}
-            <span>${timeAgo(a.published_at)}</span>
+  const leadEl = document.getElementById("leadStoryContainer");
+  if (leadEl) {
+    if (filtered.length > 0) {
+      const lead = filtered[0];
+      const leadFallback = pickFromPool(getPrimaryCategorySlug(lead) || "default", String(lead.id || ""));
+      leadEl.innerHTML = `
+        <article class="lead-card" data-id="${lead.id}">
+          <img class="lead-img" src="${escapeHtml(getImage(lead))}" alt="${escapeHtml(lead.headline_ml)}" onerror="this.onerror=null;this.src='${leadFallback}'" />
+          <div class="lead-body">
+            <div class="meta-row">
+              ${getRegionBadge(lead)}
+              <span>${escapeHtml(lead.source_name || "")}</span>
+              <span>• ${timeAgo(lead.published_at)}</span>
+            </div>
+            <h1 class="lead-title">${escapeHtml(lead.headline_ml)}</h1>
+            <p class="lead-summary">${escapeHtml(getExcerpt(lead.summary_ml))}</p>
           </div>
-        </div>
-      </article>`;
-    })
-    .join("");
+        </article>`;
+    } else {
+      leadEl.innerHTML = `<div class="empty-state">ഈ വിഭാഗത്തിൽ നിലവിൽ വാർത്തകൾ ഇല്ല.</div>`;
+    }
+  }
 
-  // Main Grid (avoid repeating the 4 side-rail briefs on the default home view)
+  const leftRailEl = document.getElementById("leftRailList");
+  if (leftRailEl) {
+    const briefsSource = isHomeAll ? filtered.slice(1, 5) : allArticles.slice(0, 4);
+    leftRailEl.innerHTML = briefsSource
+      .map((a) => {
+        const thumbFallback = pickFromPool(getPrimaryCategorySlug(a) || "default", String(a.id || ""));
+        return `
+        <article class="brief-item" data-id="${a.id}">
+          <img class="brief-thumb" loading="lazy" src="${escapeHtml(getImage(a))}" alt="${escapeHtml(a.headline_ml)}" onerror="this.onerror=null;this.src='${thumbFallback}'" />
+          <div>
+            <h4>${escapeHtml(a.headline_ml)}</h4>
+            <div class="meta-row">
+              ${getRegionBadge(a)}
+              <span>${timeAgo(a.published_at)}</span>
+            </div>
+          </div>
+        </article>`;
+      })
+      .join("");
+  }
+
   const gridEl = document.getElementById("mainNewsGrid");
-  const gridStart = isHomeAll ? 5 : 1;
-  const gridPool = filtered.slice(gridStart);
-  const rest = gridPool.slice(0, gridVisibleCount);
+  if (gridEl) {
+    const gridStart = isHomeAll ? 5 : 1;
+    const gridPool = filtered.slice(gridStart);
+    const rest = gridPool.slice(0, gridVisibleCount);
 
-  gridEl.innerHTML = rest
-    .map((a) => {
-      const cardFallback = pickFromPool(getPrimaryCategorySlug(a) || "default", String(a.id || ""));
-      return `
-      <article class="news-card" data-id="${a.id}">
-        <img loading="lazy" src="${escapeHtml(getImage(a))}" alt="${escapeHtml(a.headline_ml)}" onerror="this.onerror=null;this.src='${cardFallback}'" />
-        <div class="news-card-body">
-          <div class="meta-row">
-            ${getRegionBadge(a)}
-            <span>${timeAgo(a.published_at)}</span>
+    gridEl.innerHTML = rest
+      .map((a) => {
+        const cardFallback = pickFromPool(getPrimaryCategorySlug(a) || "default", String(a.id || ""));
+        return `
+        <article class="news-card" data-id="${a.id}">
+          <img loading="lazy" src="${escapeHtml(getImage(a))}" alt="${escapeHtml(a.headline_ml)}" onerror="this.onerror=null;this.src='${cardFallback}'" />
+          <div class="news-card-body">
+            <div class="meta-row">
+              ${getRegionBadge(a)}
+              <span>${timeAgo(a.published_at)}</span>
+            </div>
+            <h3>${escapeHtml(a.headline_ml)}</h3>
+            <p>${escapeHtml(getExcerpt(a.summary_ml))}</p>
           </div>
-          <h3>${escapeHtml(a.headline_ml)}</h3>
-          <p>${escapeHtml(getExcerpt(a.summary_ml))}</p>
-        </div>
-      </article>`;
-    })
-    .join("");
+        </article>`;
+      })
+      .join("");
 
-  ensureLoadMoreButton(gridEl, Math.max(0, gridPool.length - rest.length));
+    ensureLoadMoreButton(gridEl, Math.max(0, gridPool.length - rest.length));
+  }
 
-  // Right Rail: Numbered Top Picks
-  document.getElementById("rightRailList").innerHTML = allArticles
-    .slice(0, 12)
-    .map(
-      (a, i) => `
-      <article class="numbered-item" data-id="${a.id}">
-        <span class="num-badge">${i + 1}</span>
-        <h4>${escapeHtml(a.headline_ml)}</h4>
-      </article>`
-    )
-    .join("");
+  const rightRailEl = document.getElementById("rightRailList");
+  if (rightRailEl) {
+    rightRailEl.innerHTML = allArticles
+      .slice(0, 12)
+      .map(
+        (a, i) => `
+        <article class="numbered-item" data-id="${a.id}">
+          <span class="num-badge">${i + 1}</span>
+          <h4>${escapeHtml(a.headline_ml)}</h4>
+        </article>`
+      )
+      .join("");
+  }
 }
 
 function wireShareControls(article) {
@@ -574,61 +594,81 @@ function openModal(articleId) {
   if (!article) return;
 
   const modalFallback = pickFromPool(getPrimaryCategorySlug(article) || "default", String(article.id || ""));
-  document.getElementById("modalImageWrap").innerHTML = `<img src="${escapeHtml(
-    getImage(article)
-  )}" alt="${escapeHtml(article.headline_ml)}" onerror="this.onerror=null;this.src='${modalFallback}'" />`;
-  document.getElementById("modalMeta").innerHTML = `${getRegionBadge(article)} <span>${escapeHtml(
-    article.source_name || ""
-  )}</span> • <span>${timeAgo(article.published_at)}</span>`;
-  document.getElementById("modalHeadline").textContent = article.headline_ml || "";
+  const imgWrap = document.getElementById("modalImageWrap");
+  if (imgWrap) {
+    imgWrap.innerHTML = `<img src="${escapeHtml(
+      getImage(article)
+    )}" alt="${escapeHtml(article.headline_ml)}" onerror="this.onerror=null;this.src='${modalFallback}'" />`;
+  }
+  const metaEl = document.getElementById("modalMeta");
+  if (metaEl) {
+    metaEl.innerHTML = `${getRegionBadge(article)} <span>${escapeHtml(
+      article.source_name || ""
+    )}</span> • <span>${timeAgo(article.published_at)}</span>`;
+  }
+  const headlineEl = document.getElementById("modalHeadline");
+  if (headlineEl) headlineEl.textContent = article.headline_ml || "";
 
   const summaryEl = document.getElementById("modalSummary");
-  summaryEl.innerHTML = buildExplanationHtml(article);
+  if (summaryEl) summaryEl.innerHTML = buildExplanationHtml(article);
 
   const sourceLink = document.getElementById("modalSourceLink");
-  sourceLink.href = article.original_url || "#";
-  sourceLink.textContent = article.source_name
-    ? `Read full story on ${article.source_name} ↗`
-    : "Read original ↗";
+  if (sourceLink) {
+    sourceLink.href = article.original_url || "#";
+    sourceLink.textContent = article.source_name
+      ? `Read full story on ${article.source_name} ↗`
+      : "Read original ↗";
+  }
 
   wireShareControls(article);
-  document.getElementById("readerModal").hidden = false;
+  const modalEl = document.getElementById("readerModal");
+  if (modalEl) modalEl.hidden = false;
 }
 
 function closeModal() {
-  document.getElementById("readerModal").hidden = true;
+  const modalEl = document.getElementById("readerModal");
+  if (modalEl) modalEl.hidden = true;
 }
 
-document.addEventListener("click", (e) => {
-  const card = e.target.closest("[data-id]");
-  if (card) openModal(card.dataset.id);
-});
+function initApp() {
+  document.addEventListener("click", (e) => {
+    const card = e.target.closest("[data-id]");
+    if (card) openModal(card.dataset.id);
+  });
 
-document.getElementById("categoryTabs").addEventListener("click", (e) => {
-  const btn = e.target.closest(".cat-tab");
-  if (!btn) return;
-  document.querySelectorAll(".cat-tab").forEach((b) => b.classList.remove("active"));
-  btn.classList.add("active");
-  activeCategory = btn.dataset.cat;
-  gridVisibleCount = INITIAL_GRID_COUNT;
-  document.getElementById("mainFeedTitle").textContent = btn.textContent;
-  renderAll();
-});
+  document.getElementById("categoryTabs")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".cat-tab");
+    if (!btn) return;
+    document.querySelectorAll(".cat-tab").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeCategory = btn.dataset.cat;
+    gridVisibleCount = INITIAL_GRID_COUNT;
+    const titleEl = document.getElementById("mainFeedTitle");
+    if (titleEl) titleEl.textContent = btn.textContent;
+    renderAll();
+  });
 
-document.getElementById("searchInput").addEventListener("input", (e) => {
-  searchQuery = e.target.value.trim().toLowerCase();
-  gridVisibleCount = INITIAL_GRID_COUNT;
-  renderAll();
-});
+  document.getElementById("searchInput")?.addEventListener("input", (e) => {
+    searchQuery = e.target.value.trim().toLowerCase();
+    gridVisibleCount = INITIAL_GRID_COUNT;
+    renderAll();
+  });
 
-document.getElementById("refreshBtn").addEventListener("click", () => fetchArticles(true));
-document.getElementById("modalClose").addEventListener("click", closeModal);
-document.getElementById("readerModal").addEventListener("click", (e) => {
-  if (e.target.id === "readerModal") closeModal();
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeModal();
-});
+  document.getElementById("refreshBtn")?.addEventListener("click", () => fetchArticles(true));
+  document.getElementById("modalClose")?.addEventListener("click", closeModal);
+  document.getElementById("readerModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "readerModal") closeModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModal();
+  });
 
-formatDateHeader();
-fetchArticles();
+  formatDateHeader();
+  fetchArticles();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
+}
