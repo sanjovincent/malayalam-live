@@ -270,7 +270,7 @@ body {
   display: inline-block;
 }
 
-/* Hero Section (Mockup inspired) */
+/* Hero Section */
 .hero-section {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
@@ -335,7 +335,6 @@ body {
 .hero-side-list {
   display: flex;
   flex-direction: column;
-  divide-y: 1px solid var(--border);
 }
 
 .brief-item {
