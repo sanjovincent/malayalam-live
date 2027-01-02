@@ -1,7 +1,7 @@
 const SUPABASE_URL = "https://dnvvwkwezhnppdyxigrx.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Xx5lMW6KuXU2Xgd38VrrMA_7xn2ySRW";
 
-const CACHE_KEY = "ml_live_articles_v3";
+const CACHE_KEY = "ml_live_articles_v4";
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const FETCH_LIMIT = 120;
 
@@ -192,6 +192,47 @@ function getImage(article) {
   return pickFromPool("default", seed);
 }
 
+function getWordSet(article) {
+  const text = `${article.headline_ml || ""} ${article.original_headline || ""}`
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  return new Set(text.split(/\s+/).filter((w) => w.length >= 3));
+}
+
+function isSameStory(setA, setB) {
+  if (!setA.size || !setB.size) return false;
+  let shared = 0;
+  for (const w of setA) {
+    if (setB.has(w)) shared++;
+  }
+  const smaller = Math.min(setA.size, setB.size);
+  return shared >= 3 && shared / smaller >= 0.55;
+}
+
+function dedupeArticles(list) {
+  const kept = [];
+  const keptWords = [];
+
+  for (const item of list || []) {
+    const words = getWordSet(item);
+    const dupIndex = keptWords.findIndex((existingSet) => isSameStory(words, existingSet));
+
+    if (dupIndex === -1) {
+      kept.push(item);
+      keptWords.push(words);
+    } else {
+      const existingHasImg = isCleanImageUrl(kept[dupIndex].image_url);
+      const itemHasImg = isCleanImageUrl(item.image_url);
+      if (!existingHasImg && itemHasImg) {
+        kept[dupIndex] = item;
+        keptWords[dupIndex] = words;
+      }
+    }
+  }
+  return kept;
+}
+
 function getExcerpt(summary = "") {
   const clean = String(summary).split("പ്രധാന വിവരങ്ങൾ:")[0].replace(/\s+/g, " ").trim();
   if (clean.length <= 170) return clean;
@@ -292,12 +333,11 @@ function checkSharedArticleFromUrl() {
 }
 
 async function fetchArticles(force = false) {
-  // Instant render from cache first
   if (!force) {
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
       if (cached?.data?.length) {
-        allArticles = cached.data;
+        allArticles = dedupeArticles(cached.data);
         renderAll();
         checkSharedArticleFromUrl();
         if (Date.now() - cached.ts < CACHE_TTL_MS) return;
@@ -307,7 +347,7 @@ async function fetchArticles(force = false) {
 
   try {
     const select =
-      "id,slug,headline_ml,summary_ml,original_url,image_url,source_name,published_at,region_priority,is_breaking,article_categories(news_categories(slug,name_ml))";
+      "id,slug,headline_ml,original_headline,summary_ml,original_url,image_url,source_name,published_at,region_priority,is_breaking,article_categories(news_categories(slug,name_ml))";
     const url = `${SUPABASE_URL}/rest/v1/news_articles?select=${encodeURIComponent(
       select
     )}&status=eq.published&order=published_at.desc,region_priority.desc&limit=${FETCH_LIMIT}`;
@@ -322,7 +362,7 @@ async function fetchArticles(force = false) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
-    allArticles = data || [];
+    allArticles = dedupeArticles(data || []);
     localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: allArticles }));
     const updatedEl = document.getElementById("lastUpdatedText");
     if (updatedEl) {
@@ -373,16 +413,14 @@ function getFilteredArticles() {
 }
 
 function renderAll() {
-  const filtered = getFilteredArticles();
+  const filtered = dedupeArticles(getFilteredArticles());
 
-  // Ticker
   const breakingList = allArticles.filter((a) => a.is_breaking);
   const tickerItems = (breakingList.length ? breakingList : allArticles.slice(0, 10))
     .map((a) => `● ${escapeHtml(a.headline_ml)}`)
     .join("   &nbsp;&nbsp;&nbsp;   ");
   document.getElementById("tickerContent").innerHTML = `${tickerItems}   &nbsp;&nbsp;&nbsp;   ${tickerItems}`;
 
-  // Lead Story
   const leadEl = document.getElementById("leadStoryContainer");
   if (filtered.length > 0) {
     const lead = filtered[0];
@@ -404,7 +442,6 @@ function renderAll() {
     leadEl.innerHTML = `<div class="brief-item">ഈ വിഭാഗത്തിൽ നിലവിൽ വാർത്തകൾ ഇല്ല.</div>`;
   }
 
-  // Center Grid
   const gridEl = document.getElementById("mainNewsGrid");
   const rest = filtered.slice(1, 45);
   gridEl.innerHTML = rest
@@ -425,7 +462,6 @@ function renderAll() {
     })
     .join("");
 
-  // Left Rail: NZ / AU Briefs
   const nzAu = allArticles
     .filter((a) => {
       const slugs = getCategorySlugs(a);
@@ -445,7 +481,6 @@ function renderAll() {
     )
     .join("");
 
-  // Right Rail: Numbered Top Headlines
   document.getElementById("rightRailList").innerHTML = allArticles
     .slice(0, 12)
     .map(
@@ -526,7 +561,6 @@ function closeModal() {
   document.getElementById("readerModal").hidden = true;
 }
 
-// Event Listeners
 document.addEventListener("click", (e) => {
   const card = e.target.closest("[data-id]");
   if (card) openModal(card.dataset.id);
